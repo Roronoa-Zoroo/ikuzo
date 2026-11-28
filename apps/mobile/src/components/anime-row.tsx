@@ -6,6 +6,7 @@ import { StyleSheet, View } from "react-native";
 
 import { formatDateRange } from "@/lib/format";
 import { duration } from "@/lib/motion";
+import { loadSavedAnime } from "@/lib/queries";
 import { displayTitle, useSettings } from "@/lib/store";
 import { colors, fontSize, radius, spacing } from "@/lib/theme";
 
@@ -91,7 +92,16 @@ export const AnimeRow = ({
 
   return (
     // No mount animation: rows are recycled while scrolling, so one would replay on every scroll.
-    <Touchable accessibilityRole="button" onPress={onPress} scaleOnPress style={styles.card}>
+    <Touchable
+      accessibilityRole="button"
+      onPress={onPress}
+      // Reads the show's saved page from disk while the finger is still down (see loadSavedAnime).
+      onPressIn={() => {
+        loadSavedAnime(anime);
+      }}
+      scaleOnPress
+      style={styles.card}
+    >
       <View style={styles.poster}>
         <Image
           // Kept in memory as well as on disk, so a poster scrolled back into view shows at once.

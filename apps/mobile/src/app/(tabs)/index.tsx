@@ -13,6 +13,7 @@ import { AppText } from "@/components/text";
 import { UpdateSheet } from "@/components/update-sheet";
 import { confirmRemove, watchNextEpisode } from "@/lib/episodes";
 import { openAnime } from "@/lib/nav";
+import { saveAnimePages } from "@/lib/queries";
 import { getProvider } from "@/lib/sources";
 import {
   displayTitle,
@@ -66,7 +67,10 @@ const refreshLibrary = async (): Promise<void> => {
   const results = await Promise.allSettled(
     stale.map(async (entry) => await getProvider(entry.anime.source).getAnime(entry.anime.id))
   );
-  library.refreshSnapshots(results.flatMap((result) => (result.status === "fulfilled" ? [result.value] : [])));
+  const shows = results.flatMap((result) => (result.status === "fulfilled" ? [result.value] : []));
+  library.refreshSnapshots(shows);
+  // The same pages are what opening these shows needs: keep them so they open complete at once.
+  saveAnimePages(shows);
   // Pull changes made on AniList / MyAnimeList; failures show up in Settings.
   await pullQuietly();
 };

@@ -7,6 +7,7 @@ import { PosterTile } from "@/components/poster-tile";
 import { EmptyState } from "@/components/states";
 import { TabStrip } from "@/components/tab-strip";
 import { openAnime, openCharacter } from "@/lib/nav";
+import { loadSavedAnime } from "@/lib/queries";
 import { displayTitle, library, useFavoriteCharacters, useFavoriteShows, useSettings } from "@/lib/store";
 import { colors, spacing } from "@/lib/theme";
 
@@ -67,6 +68,9 @@ const FavoritesScreen = () => {
               image={item.anime.image}
               onPress={() => {
                 openAnime(item.anime);
+              }}
+              onPressIn={() => {
+                loadSavedAnime(item.anime);
               }}
               title={displayTitle(item.anime, language)}
               width={TILE_WIDTH}

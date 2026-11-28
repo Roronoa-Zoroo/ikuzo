@@ -1,8 +1,9 @@
 import { matchTitles } from "@ikuzo/anime/title-match";
 import type { AnimeSummary, Source } from "@ikuzo/anime/types";
 import { router, useLocalSearchParams } from "expo-router";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, StyleSheet, TextInput, View } from "react-native";
+import type { TextInputInstance } from "react-native";
 
 import { AnimeRow } from "@/components/anime-row";
 import { Header } from "@/components/header";
@@ -17,6 +18,7 @@ import { useGenres, useSearch } from "@/lib/queries";
 import { animeKey, useBookmarks, useEntries, useEntryLookup, useSettings, WATCH_STATUS_LABELS } from "@/lib/store";
 import type { EntryLookupFn, LibraryEntry, SavedAnime } from "@/lib/store";
 import { colors, radius, spacing, fontFamily } from "@/lib/theme";
+import { useAfterTransition } from "@/lib/use-after-transition";
 
 /** Pause after the last key press before asking the server, so typing a title sends one request. */
 const DEBOUNCE_MS = 400;
@@ -198,6 +200,17 @@ const SearchScreen = () => {
   const [text, setText] = useState("");
   const [filters, setFilters] = useState<SearchFilters>(NO_FILTERS);
   const [showFilters, setShowFilters] = useState(params.advanced === "1");
+  const input = useRef<TextInputInstance>(null);
+  const settled = useAfterTransition();
+  const focusOnOpen = params.advanced !== "1";
+
+  // The keyboard opens once the screen has slid in. Opening it during the slide (autoFocus)
+  // resizes the window mid-animation, which is what made opening search stutter.
+  useEffect(() => {
+    if (settled && focusOnOpen) {
+      input.current?.focus();
+    }
+  }, [settled, focusOnOpen]);
   const typed = text.trim();
   const [onlineText, submit] = useOnlineText(typed);
   const site = SITE_NAMES[source];
@@ -277,9 +290,9 @@ const SearchScreen = () => {
       />
       <TextInput
         accessibilityLabel="Search anime"
-        autoFocus={!showFilters}
         onChangeText={setText}
         onSubmitEditing={submit}
+        ref={input}
         placeholder={`Search your shows and ${site}…`}
         placeholderTextColor={colors.textSubtle}
         returnKeyType="search"
