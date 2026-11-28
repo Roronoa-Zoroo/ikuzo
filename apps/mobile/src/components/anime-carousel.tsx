@@ -2,6 +2,7 @@ import type { AnimeSummary } from "@ikuzo/anime/types";
 import { FlatList, StyleSheet } from "react-native";
 
 import { openAnime } from "@/lib/nav";
+import { loadSavedAnime } from "@/lib/queries";
 import { animeKey, displayTitle, useSettings } from "@/lib/store";
 import { spacing } from "@/lib/theme";
 
@@ -50,6 +51,9 @@ export const AnimeCarousel = ({ title, items, loading = false, error, onViewAll 
             image={item.image}
             onPress={() => {
               openAnime(item);
+            }}
+            onPressIn={() => {
+              loadSavedAnime(item);
             }}
             subtitle={[item.format === "Unknown" ? undefined : item.format, item.score?.toFixed(1)]
               .filter(Boolean)

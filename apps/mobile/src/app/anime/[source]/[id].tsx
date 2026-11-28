@@ -4,7 +4,7 @@ import { SOURCE_LABELS } from "@ikuzo/anime/types";
 import * as Clipboard from "expo-clipboard";
 import { Image } from "expo-image";
 import { router, useLocalSearchParams } from "expo-router";
-import { useMemo, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { Alert, PanResponder, Share, StyleSheet, View } from "react-native";
 import Animated, {
   Extrapolation,
@@ -12,6 +12,8 @@ import Animated, {
   interpolate,
   SlideInLeft,
   SlideInRight,
+  SlideOutLeft,
+  SlideOutRight,
   useAnimatedScrollHandler,
   useAnimatedStyle,
   useSharedValue,
@@ -32,7 +34,7 @@ import { AppText } from "@/components/text";
 import { Touchable } from "@/components/touchable";
 import { confirmRemove } from "@/lib/episodes";
 import { openLink } from "@/lib/links";
-import { duration } from "@/lib/motion";
+import { duration, easing } from "@/lib/motion";
 import { previewDetail, useAnime } from "@/lib/queries";
 import { isSource } from "@/lib/sources";
 import { displayTitle, library, useEntry, useIsBookmarked, useIsFavoriteShow, useSettings } from "@/lib/store";
@@ -67,6 +69,21 @@ const SWIPE_SLOP = 20;
 /** Past the first or last tab the content only gives a little, so the swipe feels blocked. */
 const EDGE_RESISTANCE = 0.15;
 
+/** One page slides out while the next slides in, both over this long, like a pager. */
+const PAGE_MS = duration.itemMove;
+
+/** How the new tab arrives and the old one leaves, by the direction of the change. */
+const pageEntering = (direction: number) => {
+  if (direction === 0) {
+    return FadeIn.duration(duration.crossfade / 2);
+  }
+  return (direction > 0 ? SlideInRight : SlideInLeft).duration(PAGE_MS).easing(easing.standard);
+};
+const pageExiting = (direction: number) =>
+  direction === 0
+    ? undefined
+    : (direction > 0 ? SlideOutLeft : SlideOutRight).duration(PAGE_MS).easing(easing.standard);
+
 /** The banner moves at half the scroll speed, like CollapsingToolbarLayout's parallax mode. */
 const PARALLAX = 0.5;
 
@@ -88,7 +105,6 @@ const styles = StyleSheet.create({
   hero: { paddingBottom: spacing.md, paddingHorizontal: 15 },
   optionsButton: { borderRadius: radius.sm, padding: spacing.sm },
   page: { minHeight: BANNER_HEIGHT * 2, paddingBottom: spacing.xl },
-  pages: { overflow: "hidden" },
   poster: { backgroundColor: colors.surface, borderRadius: 4, height: POSTER_HEIGHT, width: POSTER_WIDTH },
   posterButton: { alignSelf: "flex-start", borderRadius: 4 },
   screen: { backgroundColor: colors.background, flex: 1 },
@@ -210,48 +226,67 @@ const Detail = ({ anime, partial }: { anime: AnimeDetail; partial: boolean }) =>
   const dragX = useSharedValue(0);
   const tabIndex = TABS.findIndex((item) => item.key === tab);
 
-  const chooseTab = (next: DetailTab) => {
-    const nextIndex = TABS.findIndex((item) => item.key === next);
-    setDirection(Math.sign(nextIndex - tabIndex));
-    setTab(next);
+  /**
+   * Two steps: the old page first re-renders with the exit animation for this direction (a
+   * removed element leaves with the props it last rendered), then the new page replaces it.
+   */
+  const goToTab = (next: DetailTab, offset: number) => {
+    setDirection(offset);
+    requestAnimationFrame(() => {
+      setTab(next);
+    });
   };
 
+  const chooseTab = (next: DetailTab) => {
+    if (next !== tab) {
+      goToTab(next, Math.sign(TABS.findIndex((item) => item.key === next) - tabIndex));
+    }
+  };
+
+  // When the tab changes, the pages' container eases back from wherever the finger left it, at
+  // the same pace as the slide animations: the old page keeps moving the way it was dragged and
+  // the new one stays right beside it, exactly a screen apart, like two pages of a pager.
+  const shownTab = useRef(tab);
+  useLayoutEffect(() => {
+    if (shownTab.current !== tab) {
+      shownTab.current = tab;
+      dragX.set(withTiming(0, { duration: PAGE_MS, easing: easing.standard }));
+    }
+  }, [tab, dragX]);
+
   // Swiping sideways over the content moves between tabs. Horizontal carousels inside a tab
-  // still scroll: their native scroll view claims the drag first and ends this one.
-  const swipe = useMemo(() => {
-    const neighbour = (offset: number) => TABS[tabIndex + offset];
-    const settle = () => {
-      dragX.set(withTiming(0, { duration: duration.itemMove }));
-    };
-    return PanResponder.create({
-      onMoveShouldSetPanResponder: (_event, gesture) =>
-        Math.abs(gesture.dx) > SWIPE_SLOP && Math.abs(gesture.dx) > Math.abs(gesture.dy) * 2,
-      onPanResponderMove: (_event, gesture) => {
-        const blocked = neighbour(gesture.dx < 0 ? 1 : -1) === undefined;
-        dragX.set(gesture.dx * (blocked ? EDGE_RESISTANCE : 1));
-      },
-      onPanResponderRelease: (_event, gesture) => {
-        const forward = gesture.dx < -SWIPE_DISTANCE || gesture.vx < -SWIPE_VELOCITY;
-        const back = gesture.dx > SWIPE_DISTANCE || gesture.vx > SWIPE_VELOCITY;
-        let offset = 0;
-        if (forward) {
-          offset = 1;
-        } else if (back) {
-          offset = -1;
-        }
-        const next = offset === 0 ? undefined : neighbour(offset);
-        if (next === undefined) {
-          settle();
-          return;
-        }
-        dragX.set(0);
-        setDirection(offset);
-        setTab(next.key);
-      },
-      onPanResponderTerminate: settle,
-      onPanResponderTerminationRequest: () => true,
-    });
-  }, [dragX, tabIndex]);
+  // still scroll: their native scroll view claims the drag first and ends this one. The React
+  // Compiler memoizes this, so the responder is only rebuilt when the tab changes.
+  const neighbour = (offset: number) => TABS[tabIndex + offset];
+  const settle = () => {
+    dragX.set(withTiming(0, { duration: PAGE_MS, easing: easing.standard }));
+  };
+  const swipe = PanResponder.create({
+    onMoveShouldSetPanResponder: (_event, gesture) =>
+      Math.abs(gesture.dx) > SWIPE_SLOP && Math.abs(gesture.dx) > Math.abs(gesture.dy) * 2,
+    onPanResponderMove: (_event, gesture) => {
+      const blocked = neighbour(gesture.dx < 0 ? 1 : -1) === undefined;
+      dragX.set(gesture.dx * (blocked ? EDGE_RESISTANCE : 1));
+    },
+    onPanResponderRelease: (_event, gesture) => {
+      const forward = gesture.dx < -SWIPE_DISTANCE || gesture.vx < -SWIPE_VELOCITY;
+      const back = gesture.dx > SWIPE_DISTANCE || gesture.vx > SWIPE_VELOCITY;
+      let offset = 0;
+      if (forward) {
+        offset = 1;
+      } else if (back) {
+        offset = -1;
+      }
+      const next = offset === 0 ? undefined : neighbour(offset);
+      if (next === undefined) {
+        settle();
+        return;
+      }
+      goToTab(next.key, offset);
+    },
+    onPanResponderTerminate: settle,
+    onPanResponderTerminationRequest: () => true,
+  });
 
   const onScroll = useAnimatedScrollHandler((event) => {
     scrollY.set(event.contentOffset.y);
@@ -360,13 +395,11 @@ const Detail = ({ anime, partial }: { anime: AnimeDetail; partial: boolean }) =>
         </View>
         {/* Room for the floating tab strip. */}
         <View style={{ height: tabsHeight }} />
-        <Animated.View {...swipe.panHandlers} style={[styles.pages, dragStyle]}>
+        {/* Not clipped: a clip would move with the drag and cut off the incoming page. */}
+        <Animated.View {...swipe.panHandlers} style={dragStyle}>
           <Animated.View
-            entering={
-              direction === 0
-                ? FadeIn.duration(duration.crossfade / 2)
-                : (direction > 0 ? SlideInRight : SlideInLeft).duration(duration.itemMove)
-            }
+            entering={pageEntering(direction)}
+            exiting={pageExiting(direction)}
             key={tab}
             style={styles.page}
           >

@@ -18,7 +18,7 @@ import { capitalize, formatAirTime, formatCount, formatDateRange } from "@/lib/f
 import { openLink, redditUrl } from "@/lib/links";
 import { openAnime, openCharacter, openCharacters } from "@/lib/nav";
 import { ensurePermission } from "@/lib/notifications";
-import { useCharacters, useRecommendations } from "@/lib/queries";
+import { loadSavedAnime, useCharacters, useRecommendations } from "@/lib/queries";
 import { animeKey, characterKey, library, useFavoriteCharacters } from "@/lib/store";
 import type { LibraryEntry, WatchStatus } from "@/lib/store";
 import { colors, radius, spacing } from "@/lib/theme";
@@ -437,6 +437,9 @@ const Related = ({ anime, partial }: { anime: AnimeDetail; partial: boolean }) =
             image={item.image}
             onPress={() => {
               openAnime({ id: item.id, source: anime.source });
+            }}
+            onPressIn={() => {
+              loadSavedAnime({ id: item.id, source: anime.source });
             }}
             subtitle={item.relation}
             title={item.title}

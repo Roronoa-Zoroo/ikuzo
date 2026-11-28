@@ -12,7 +12,7 @@ import type {
   Season,
   Source,
 } from "@ikuzo/anime/types";
-import { QueryClient, useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { hashKey, QueryClient, queryOptions, useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { experimental_createQueryPersister } from "@tanstack/react-query-persist-client";
 import { useMemo } from "react";
 
@@ -135,12 +135,55 @@ export const previewDetail = (source: Source, id: number): AnimeDetail | undefin
   return { ...anime, externalLinks: [], relations: [], studios: [], url: SOURCE_URLS[source](id) };
 };
 
-export const useAnime = (source: Source, id: number) =>
-  useQuery({
-    placeholderData: () => previewDetail(source, id),
+/**
+ * The show-page query, defined once. `queryOptions` keeps the key and the fetch function
+ * together (and typed), so the screen, prefetching and the cache writes below can never drift.
+ */
+export const animeQuery = (source: Source, id: number) =>
+  queryOptions({
     queryFn: async () => await getProvider(source).getAnime(id),
     queryKey: ["anime", source, id],
   });
+
+export const useAnime = (source: Source, id: number) =>
+  useQuery({ ...animeQuery(source, id), placeholderData: () => previewDetail(source, id) });
+
+const isDetail = (value: unknown): value is AnimeDetail =>
+  typeof value === "object" && value !== null && "id" in value && "source" in value && "synopsis" in value;
+
+/**
+ * Called when a finger touches a show's card, about 100 ms before the tap completes. If that
+ * show's page is saved on disk, it is read into memory now, so the page opens complete on its
+ * very first frame instead of drawing the preview and redrawing mid-animation.
+ *
+ * Disk only, never the network: a finger landing on a card also starts every scroll, and
+ * fetching for each of those would spend the APIs' rate limits on shows you never open.
+ */
+export const loadSavedAnime = (anime: Pick<AnimeSummary, "source" | "id">): void => {
+  const { queryKey } = animeQuery(anime.source, anime.id);
+  if (queryClient.getQueryData(queryKey) !== undefined) {
+    return;
+  }
+  void offlinePages.retrieveQuery(hashKey(queryKey), (saved) => {
+    const { data, dataUpdatedAt } = saved.state;
+    // Keep the saved time: the page's freshness rule still decides when to refetch it.
+    if (isDetail(data) && queryClient.getQueryData(queryKey) === undefined) {
+      queryClient.setQueryData(queryKey, data, { updatedAt: dataUpdatedAt });
+    }
+  });
+};
+
+/**
+ * Puts show pages fetched elsewhere (pull to refresh on Home) into the cache and on disk, so
+ * opening one of them right after shows the full page at once, even offline.
+ */
+export const saveAnimePages = (shows: readonly AnimeDetail[]): void => {
+  for (const show of shows) {
+    const { queryKey } = animeQuery(show.source, show.id);
+    queryClient.setQueryData(queryKey, show);
+    void offlinePages.persistQueryByKey(queryKey, queryClient);
+  }
+};
 
 export const useCharacters = (source: Source, id: number) =>
   useQuery({

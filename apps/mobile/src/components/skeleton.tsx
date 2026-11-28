@@ -3,8 +3,8 @@ import { ScrollView, StyleSheet, View } from "react-native";
 import type { DimensionValue, StyleProp, ViewStyle } from "react-native";
 import Animated, {
   cancelAnimation,
+  makeMutable,
   useAnimatedStyle,
-  useSharedValue,
   withRepeat,
   withTiming,
 } from "react-native-reanimated";
@@ -12,6 +12,7 @@ import Animated, {
 import { colors, radius, spacing } from "@/lib/theme";
 
 const PULSE_MS = 700;
+const PULSE_DIM = 0.45;
 const POSTER_ASPECT = 1.5;
 const TILE_COUNT = 4;
 
@@ -22,6 +23,32 @@ const styles = StyleSheet.create({
   row: { gap: spacing.md, paddingHorizontal: spacing.lg },
   tile: { gap: spacing.sm },
 });
+
+/*
+ * One pulse for every placeholder on screen. With one animation each, placeholders that mount
+ * at different moments (the synopsis now, the characters a moment later) pulse out of step and
+ * the page flickers; sharing one value keeps them in step, and only one animation runs. It
+ * starts with the first placeholder and stops when the last one goes away.
+ */
+const pulse = makeMutable(1);
+let pulseUsers = 0;
+
+const usePulse = () => {
+  useEffect(() => {
+    pulseUsers += 1;
+    if (pulseUsers === 1) {
+      pulse.set(withRepeat(withTiming(PULSE_DIM, { duration: PULSE_MS }), -1, true));
+    }
+    return () => {
+      pulseUsers -= 1;
+      if (pulseUsers === 0) {
+        cancelAnimation(pulse);
+        pulse.set(1);
+      }
+    };
+  }, []);
+  return useAnimatedStyle(() => ({ opacity: pulse.value }));
+};
 
 /**
  * A grey placeholder in the shape of the content that is coming. It keeps the layout still while
@@ -36,15 +63,8 @@ export const Skeleton = ({
   height: number;
   style?: StyleProp<ViewStyle>;
 }) => {
-  const opacity = useSharedValue(1);
-  useEffect(() => {
-    opacity.set(withRepeat(withTiming(0.45, { duration: PULSE_MS }), -1, true));
-    return () => {
-      cancelAnimation(opacity);
-    };
-  }, [opacity]);
-  const pulse = useAnimatedStyle(() => ({ opacity: opacity.value }));
-  return <Animated.View style={[styles.block, { height, width }, pulse, style]} />;
+  const pulseStyle = usePulse();
+  return <Animated.View style={[styles.block, { height, width }, pulseStyle, style]} />;
 };
 
 /** Lines of text still loading (a synopsis). */

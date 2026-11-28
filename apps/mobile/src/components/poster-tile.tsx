@@ -15,6 +15,8 @@ interface PosterTileProps {
   subtitle?: string;
   image?: string;
   onPress: () => void;
+  /** Runs as soon as a finger touches the tile, before the tap completes (to start loading). */
+  onPressIn?: () => void;
   width?: number;
   /** Heart toggle in the corner (favourite characters). */
   favorite?: { active: boolean; onToggle: () => void };
@@ -59,8 +61,23 @@ const FavoriteHeart = ({ active, onToggle }: { active: boolean; onToggle: () => 
   );
 };
 
-export const PosterTile = ({ title, subtitle, image, onPress, width = DEFAULT_WIDTH, favorite }: PosterTileProps) => (
-  <Touchable accessibilityLabel={title} accessibilityRole="button" onPress={onPress} scaleOnPress style={{ width }}>
+export const PosterTile = ({
+  title,
+  subtitle,
+  image,
+  onPress,
+  onPressIn,
+  width = DEFAULT_WIDTH,
+  favorite,
+}: PosterTileProps) => (
+  <Touchable
+    accessibilityLabel={title}
+    accessibilityRole="button"
+    onPress={onPress}
+    onPressIn={onPressIn}
+    scaleOnPress
+    style={{ width }}
+  >
     <View>
       <Image
         // Kept in memory as well as on disk, so a poster scrolled back into view shows at once.

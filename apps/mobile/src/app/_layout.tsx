@@ -157,14 +157,16 @@ const RootLayout = () => {
           </>
         ) : null}
         <Stack
+          // Screens covered by two or more others pause: React's <Activity> stops their effects
+          // and updates until you come back (they stay drawn, so going back never flashes). The
+          // screen right under the current one stays live, so the back animation has it ready.
+          activityEnabled
           screenOptions={{
             // Android's own screen transition, as anYme's activities used.
             animation: "default",
             // Android draws edge to edge: this keeps every screen (the tab bar, the last row of a
             // list) above the phone's navigation bar instead of under it.
             contentStyle: { backgroundColor: colors.background, paddingBottom: insets.bottom },
-            // Screens underneath the one you are looking at stop re-rendering until you come back.
-            freezeOnBlur: true,
             headerShown: false,
           }}
         />

@@ -5,7 +5,7 @@ Ikuzo's animations are based on the original anYme app. Where anYme's timing mad
 | Interaction | anYme source | Ikuzo |
 | --- | --- | --- |
 | Switching bottom tabs | `xfade_in`/`xfade_out`, 400 ms alpha | Tabs cross-fade over 180 ms |
-| Top tabs (lists, days, anime page) | `ViewPager` + `TabLayout`, indicator 250–300 ms | Swipeable pages; the underline follows the finger |
+| Top tabs (lists, days, anime page) | `ViewPager` + `TabLayout`, indicator 250–300 ms | Swipeable pages; the underline follows the finger. On the anime page the old tab slides out as the new one slides in (250 ms), continuing from where the finger let go |
 | Anime page header | `CollapsingToolbarLayout`, parallax image, gradient scrim, `exitUntilCollapsed` | Banner scrolls at half speed and fades, title bar fades in |
 | Bars sliding in | `slide_in_from_*`, 700 ms, overshoot (tension 0.8) | Same curve, `Easing.out(Easing.back(0.8))`: 300 ms for the update sheet, 320 ms for the confirmation bar |
 | Bars sliding out | `slide_out_to_bottom`, 500 ms, anticipate (tension 0.8) | Same curve, `Easing.back(0.8)`: 200 ms for the sheet, 240 ms for the bar |
