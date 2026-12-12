@@ -59,6 +59,9 @@ const styles = StyleSheet.create({
     borderRadius: radius.sm,
     bottom: spacing.sm,
     left: spacing.sm,
+    // Without a limit, Android sizes a label that wraps ("Plan to watch") as wide as the poster,
+    // so it spilled past the poster's right edge.
+    maxWidth: POSTER_WIDTH - 2 * spacing.sm,
     paddingHorizontal: spacing.sm,
     paddingVertical: 2,
     position: "absolute",
