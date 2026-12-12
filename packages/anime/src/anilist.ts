@@ -29,6 +29,21 @@ const SCORE_SCALE = 10;
 const RANDOM_POOL_PAGES = 400;
 const HTML_TAG = /<[^>]+>/gu;
 const LINE_BREAK = /<br\s*\/?>/giu;
+/* AniList markdown, used by descriptions and reviews. */
+const SPOILER = /~![\s\S]*?!~/gu;
+const MEDIA_EMBED = /\b(?:img\d*%?|youtube|webm)\([^)]*\)/giu;
+const LINK = /\[(?<label>[^\]]*)\]\([^)]*\)/gu;
+const CENTERED = /~~~(?<text>[\s\S]*?)~~~/gu;
+const STRONG = /(?<mark>(?:\*\*|__)+)(?<text>\S(?:[\s\S]*?\S)?)\k<mark>/gu;
+const STRIKETHROUGH = /~~(?<text>\S(?:[\s\S]*?\S)?)~~/gu;
+/** _italic_ or *italic*, but not the underscore inside a word like snake_case. */
+const EMPHASIS = /(?<before>^|[^\w*])(?<mark>[*_])(?<text>\S(?:[^\n]*?\S)?)\k<mark>(?=[^\w*]|$)/gmu;
+const HEADING = /^#{1,6}\s+/gmu;
+/** Bold marks left without a partner, which AniList shows as plain text but readers don't need. */
+const STRAY_STRONG = /(?:\*\*|__)+/gu;
+const TRAILING_SPACE = /[ \t]+$/gmu;
+const REPEATED_SPACES = /[ \t]{2,}/gu;
+const EXTRA_BLANK_LINES = /\n{3,}/gu;
 
 // ── GraphQL ───────────────────────────────────────────────────────────────
 
@@ -194,6 +209,28 @@ export const stripHtml = (html?: string | null): string | undefined => {
   return text === "" ? undefined : text;
 };
 
+/**
+ * AniList descriptions and reviews are markdown mixed with light HTML: bold labels, links, embedded
+ * images and ~!spoilers!~. The apps show plain text, so the formatting goes and each spoiler is
+ * replaced by "(spoiler)" rather than shown.
+ */
+export const markdownToText = (markdown?: string | null): string | undefined => {
+  const text = markdown
+    ?.replaceAll(SPOILER, "(spoiler)")
+    .replaceAll(MEDIA_EMBED, "")
+    .replaceAll(LINK, "$<label>")
+    .replaceAll(CENTERED, "$<text>")
+    .replaceAll(STRONG, "$<text>")
+    .replaceAll(STRIKETHROUGH, "$<text>")
+    .replaceAll(EMPHASIS, "$<before>$<text>")
+    .replaceAll(HEADING, "")
+    .replaceAll(STRAY_STRONG, "");
+  return stripHtml(text)
+    ?.replaceAll(TRAILING_SPACE, "")
+    .replaceAll(REPEATED_SPACES, " ")
+    .replaceAll(EXTRA_BLANK_LINES, "\n\n");
+};
+
 const toScore = (averageScore?: number | null): number | undefined =>
   averageScore === null || averageScore === undefined || averageScore === 0 ? undefined : averageScore / SCORE_SCALE;
 
@@ -259,7 +296,7 @@ const toDetail = (media: AniListDetail): AnimeDetail => {
     relations: [...groups.values()],
     sourceMaterial: media.source === null || media.source === undefined ? undefined : titleCase(media.source),
     studios: media.studios?.nodes.map((studio) => studio.name) ?? [],
-    synopsis: stripHtml(media.description),
+    synopsis: markdownToText(media.description),
     trailerUrl: media.trailer?.site === "youtube" ? `https://www.youtube.com/watch?v=${media.trailer.id}` : undefined,
     url: media.siteUrl,
   };
@@ -460,7 +497,7 @@ export const createAniListProvider = (): AniListClient => {
         }
       }
       return {
-        about: stripHtml(character.description),
+        about: markdownToText(character.description),
         appearances: character.media.edges.map((edge) => ({
           anime: { id: edge.node.id, image: edge.node.coverImage?.large, title: edge.node.title.romaji },
           role: titleCase(edge.characterRole),
@@ -567,7 +604,7 @@ export const createAniListProvider = (): AniListClient => {
         items: data.Media.reviews.nodes.map((review) => ({
           author: review.user.name,
           avatar: review.user.avatar?.large,
-          body: stripHtml(review.body) ?? review.summary ?? "",
+          body: markdownToText(review.body) ?? review.summary ?? "",
           date: new Date(review.createdAt * MS_PER_SECOND).toISOString().slice(0, "YYYY-MM-DD".length),
           id: review.id,
           score: review.score === undefined ? undefined : review.score / SCORE_SCALE,
