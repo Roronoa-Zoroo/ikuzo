@@ -1,5 +1,6 @@
 import { matchTitles } from "@ikuzo/anime/title-match";
 import type { AnimeSummary, Source } from "@ikuzo/anime/types";
+import type { FlashListRef } from "@shopify/flash-list";
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, StyleSheet, TextInput, View } from "react-native";
@@ -201,6 +202,7 @@ const SearchScreen = () => {
   const [filters, setFilters] = useState<SearchFilters>(NO_FILTERS);
   const [showFilters, setShowFilters] = useState(params.advanced === "1");
   const input = useRef<TextInputInstance>(null);
+  const list = useRef<FlashListRef<Item>>(null);
   const settled = useAfterTransition();
   const focusOnOpen = params.advanced !== "1";
 
@@ -290,7 +292,11 @@ const SearchScreen = () => {
       />
       <TextInput
         accessibilityLabel="Search anime"
-        onChangeText={setText}
+        onChangeText={(value) => {
+          setText(value);
+          // New text starts at its first match, even if the previous results were scrolled.
+          list.current?.scrollToOffset({ animated: false, offset: 0 });
+        }}
         onSubmitEditing={submit}
         ref={input}
         placeholder={`Search your shows and ${site}…`}
@@ -312,6 +318,7 @@ const SearchScreen = () => {
         }
         onEndReached={handleEndReached}
         onEndReachedThreshold={0.5}
+        ref={list}
         renderItem={renderItem}
       />
     </View>
