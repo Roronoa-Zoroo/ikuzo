@@ -37,11 +37,15 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     paddingVertical: spacing.md,
   },
+  /** A setting chosen with chips: its label, then the chips. */
+  choice: { gap: spacing.sm },
   content: { gap: spacing.md, paddingVertical: spacing.md },
   danger: { borderColor: colors.danger },
   row: { alignItems: "center", flexDirection: "row", gap: spacing.md, justifyContent: "space-between" },
   rowText: { flex: 1, gap: 2 },
   screen: { backgroundColor: colors.background, flex: 1 },
+  /** Space between the settings inside a card. */
+  stack: { gap: spacing.md },
 });
 
 const Row = ({ label, detail, children }: { label: string; detail?: string; children?: React.ReactNode }) => (
@@ -281,43 +285,53 @@ const SettingsScreen = () => {
         <AccountsSection />
 
         <Section title="Data">
-          <Row detail="Used for Discover, Search, Seasonal and Calendar" label="Browse with" />
-          <ChipRow
-            onToggle={(source) => {
-              setSettings({ source });
-            }}
-            options={SOURCES.map((source) => ({ label: SOURCE_LABELS[source], value: source }))}
-            selected={[settings.source]}
-          />
-          <Row
-            detail={
-              anidb === undefined
-                ? "Episode lists come from MyAnimeList"
-                : "Episode lists come from AniDB, or MyAnimeList when AniDB has none"
-            }
-            label="Episodes"
-          />
+          <View style={styles.stack}>
+            <View style={styles.choice}>
+              <Row detail="Used for Discover, Search, Seasonal and Calendar" label="Browse with" />
+              <ChipRow
+                flush
+                onToggle={(source) => {
+                  setSettings({ source });
+                }}
+                options={SOURCES.map((source) => ({ label: SOURCE_LABELS[source], value: source }))}
+                selected={[settings.source]}
+              />
+            </View>
+            <Row
+              detail={
+                anidb === undefined
+                  ? "Episode lists come from MyAnimeList"
+                  : "Episode lists come from AniDB, or MyAnimeList when AniDB has none"
+              }
+              label="Episodes"
+            />
+          </View>
         </Section>
 
         <Section title="Display">
-          <Row label="Titles" />
-          <ChipRow
-            onToggle={(titleLanguage) => {
-              setSettings({ titleLanguage });
-            }}
-            options={LANGUAGES}
-            selected={[settings.titleLanguage]}
-          />
-          <Row detail="Only show shows that already started in Calendar → My shows" label="Hide not-yet-aired">
-            <Switch
-              onValueChange={(calendarHideUpcoming) => {
-                setSettings({ calendarHideUpcoming });
-              }}
-              thumbColor={colors.text}
-              trackColor={{ false: colors.border, true: colors.accent }}
-              value={settings.calendarHideUpcoming}
-            />
-          </Row>
+          <View style={styles.stack}>
+            <View style={styles.choice}>
+              <Row label="Titles" />
+              <ChipRow
+                flush
+                onToggle={(titleLanguage) => {
+                  setSettings({ titleLanguage });
+                }}
+                options={LANGUAGES}
+                selected={[settings.titleLanguage]}
+              />
+            </View>
+            <Row detail="Only show shows that already started in Calendar → My shows" label="Hide not-yet-aired">
+              <Switch
+                onValueChange={(calendarHideUpcoming) => {
+                  setSettings({ calendarHideUpcoming });
+                }}
+                thumbColor={colors.text}
+                trackColor={{ false: colors.border, true: colors.accent }}
+                value={settings.calendarHideUpcoming}
+              />
+            </Row>
+          </View>
         </Section>
 
         <BackupSection />

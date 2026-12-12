@@ -16,6 +16,8 @@ interface ChipRowProps<T> {
   selected: readonly T[];
   onToggle: (value: T) => void;
   label?: string;
+  /** No side padding, so the chips line up with padded content around them (a settings card). */
+  flush?: boolean;
 }
 
 const styles = StyleSheet.create({
@@ -27,13 +29,24 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.xs,
   },
+  flush: { paddingHorizontal: 0 },
   label: { alignSelf: "center", width: 56 },
   row: { alignItems: "center", gap: spacing.sm, paddingHorizontal: spacing.md },
 });
 
 /** Horizontally scrolling filter chips. */
-export const ChipRow = <T extends string | number>({ options, selected, onToggle, label }: ChipRowProps<T>) => (
-  <ScrollView contentContainerStyle={styles.row} horizontal showsHorizontalScrollIndicator={false}>
+export const ChipRow = <T extends string | number>({
+  options,
+  selected,
+  onToggle,
+  label,
+  flush = false,
+}: ChipRowProps<T>) => (
+  <ScrollView
+    contentContainerStyle={[styles.row, flush ? styles.flush : null]}
+    horizontal
+    showsHorizontalScrollIndicator={false}
+  >
     {label === undefined ? null : (
       <AppText style={styles.label} variant="caption">
         {label}

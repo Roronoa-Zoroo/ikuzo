@@ -17,7 +17,9 @@ const TILE_WIDTH = 108;
 
 const styles = StyleSheet.create({
   columns: { gap: spacing.md },
-  grid: { flexGrow: 1, gap: spacing.lg, padding: spacing.md },
+  /** Same place as the empty lists elsewhere (RowList), not centred in the screen. */
+  empty: { paddingTop: 80 },
+  grid: { gap: spacing.lg, padding: spacing.md },
   screen: { backgroundColor: colors.background, flex: 1 },
 });
 
@@ -56,11 +58,13 @@ const FavoritesScreen = () => {
           key="shows"
           keyExtractor={(item) => `${item.anime.source}:${item.anime.id}`}
           ListEmptyComponent={
-            <EmptyState
-              icon="heart-outline"
-              message="Use Options → Add to favorites on any show."
-              title="No favourite shows"
-            />
+            <View style={styles.empty}>
+              <EmptyState
+                icon="heart-outline"
+                message="Use Options → Add to favorites on any show."
+                title="No favourite shows"
+              />
+            </View>
           }
           numColumns={COLUMNS}
           renderItem={({ item }) => (
@@ -85,11 +89,13 @@ const FavoritesScreen = () => {
           key="characters"
           keyExtractor={(item) => item.key}
           ListEmptyComponent={
-            <EmptyState
-              icon="heart-outline"
-              message="Tap the heart on a character to save them here."
-              title="No favourite characters"
-            />
+            <View style={styles.empty}>
+              <EmptyState
+                icon="heart-outline"
+                message="Tap the heart on a character to save them here."
+                title="No favourite characters"
+              />
+            </View>
           }
           numColumns={COLUMNS}
           renderItem={({ item }) => (
