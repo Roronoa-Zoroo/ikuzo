@@ -1,4 +1,3 @@
-import Ionicons from "@expo/vector-icons/Ionicons";
 import * as Haptics from "expo-haptics";
 import { Image } from "expo-image";
 import { StyleSheet, View } from "react-native";
@@ -7,6 +6,7 @@ import Animated, { useAnimatedStyle, useSharedValue, withSequence, withTiming } 
 import { duration, easing } from "@/lib/motion";
 import { colors, radius, spacing } from "@/lib/theme";
 
+import { MaterialIcon } from "./material-icon";
 import { AppText } from "./text";
 import { Touchable } from "./touchable";
 
@@ -55,7 +55,11 @@ const FavoriteHeart = ({ active, onToggle }: { active: boolean; onToggle: () => 
       style={styles.heart}
     >
       <Animated.View style={style}>
-        <Ionicons color={active ? colors.danger : colors.text} name={active ? "heart" : "heart-outline"} size={26} />
+        <MaterialIcon
+          color={active ? colors.danger : colors.text}
+          name={active ? "heart" : "heart-outline"}
+          size={26}
+        />
       </Animated.View>
     </Touchable>
   );

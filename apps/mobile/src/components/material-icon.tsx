@@ -1,15 +1,16 @@
-import type Ionicons from "@expo/vector-icons/Ionicons";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 
-export type IconName = keyof typeof Ionicons.glyphMap;
 type MaterialName = keyof typeof MaterialCommunityIcons.glyphMap;
 
 /**
- * Screens name icons in Ionicons terms; they are drawn as Material Design
- * icons, which is the icon language of anYme's Material UI.
+ * The app's icons, named by what they mean and drawn as Material Design icons
+ * (the icon language of anYme's Material UI). A name missing here is a type
+ * error, so every icon comes from this one font.
  */
-const MATERIAL: Partial<Record<IconName, MaterialName>> = {
+const MATERIAL = {
+  add: "plus",
   "add-circle-outline": "plus",
+  "albums-outline": "bookshelf",
   "arrow-back": "arrow-left",
   "arrow-forward": "arrow-right",
   bookmark: "bookmark-multiple",
@@ -18,20 +19,29 @@ const MATERIAL: Partial<Record<IconName, MaterialName>> = {
   "chevron-back": "chevron-left",
   "chevron-forward": "chevron-right",
   close: "close",
+  "cloud-offline-outline": "cloud-off-outline",
   "copy-outline": "content-copy",
   "create-outline": "pencil",
   filter: "sort-variant",
   heart: "heart",
   "heart-outline": "heart-outline",
   "logo-github": "github",
+  "logo-reddit": "reddit",
+  "logo-youtube": "youtube",
   menu: "menu",
+  "moon-outline": "weather-night",
+  notifications: "bell-ring",
+  "notifications-outline": "bell-outline",
+  "musical-notes": "music",
   "open-outline": "open-in-new",
   options: "tune-variant",
   "options-outline": "tune",
+  "play-outline": "play-outline",
   "pricetags-outline": "tag-multiple",
   "radio-button-off": "radiobox-blank",
   "radio-button-on": "radiobox-marked",
   refresh: "refresh",
+  remove: "minus",
   search: "magnify",
   "settings-outline": "cog",
   "share-social-outline": "share-variant",
@@ -42,6 +52,13 @@ const MATERIAL: Partial<Record<IconName, MaterialName>> = {
   "today-outline": "calendar-today",
   trash: "delete",
   "trash-outline": "delete",
+} satisfies Record<string, MaterialName>;
+
+export type IconName = keyof typeof MATERIAL;
+
+/** Icons draw nothing until their font has loaded; the root layout loads it behind the splash. */
+export const loadIconFont = async () => {
+  await MaterialCommunityIcons.loadFont();
 };
 
 interface MaterialIconProps {
@@ -52,5 +69,5 @@ interface MaterialIconProps {
 }
 
 export const MaterialIcon = ({ name, size, color, style }: MaterialIconProps) => (
-  <MaterialCommunityIcons color={color} name={MATERIAL[name] ?? "circle-small"} size={size} style={style} />
+  <MaterialCommunityIcons color={color} name={MATERIAL[name]} size={size} style={style} />
 );

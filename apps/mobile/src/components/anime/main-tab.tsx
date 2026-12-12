@@ -1,4 +1,3 @@
-import Ionicons from "@expo/vector-icons/Ionicons";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { broadcastInLocalTime, estimateNextEpisode, formatCountdown } from "@ikuzo/anime/airing";
 import { SOURCE_LABELS } from "@ikuzo/anime/types";
@@ -7,6 +6,8 @@ import { useState } from "react";
 import { Alert, FlatList, StyleSheet, View } from "react-native";
 
 import { AnimeCarousel } from "@/components/anime-carousel";
+import { MaterialIcon } from "@/components/material-icon";
+import type { IconName } from "@/components/material-icon";
 import { PosterTile } from "@/components/poster-tile";
 import { Section } from "@/components/section";
 import { SkeletonLines, SkeletonTiles } from "@/components/skeleton";
@@ -248,13 +249,13 @@ const LinkButton = ({
   label,
   onPress,
 }: {
-  icon: keyof typeof Ionicons.glyphMap;
+  icon: IconName;
   iconColor?: string;
   label: string;
   onPress: () => void;
 }) => (
   <Touchable accessibilityRole="link" onPress={onPress} style={styles.linkButton}>
-    <Ionicons color={iconColor} name={icon} size={18} />
+    <MaterialIcon color={iconColor} name={icon} size={18} />
     <AppText style={styles.linkLabel}>{label}</AppText>
   </Touchable>
 );

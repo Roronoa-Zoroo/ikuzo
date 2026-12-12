@@ -1,4 +1,3 @@
-import Ionicons from "@expo/vector-icons/Ionicons";
 import { estimateNextEpisode, formatCountdown } from "@ikuzo/anime/airing";
 import type { AnimeSummary } from "@ikuzo/anime/types";
 import { useMemo, useState } from "react";
@@ -6,6 +5,7 @@ import { Alert, StyleSheet, View } from "react-native";
 
 import { AnimeRow } from "@/components/anime-row";
 import { Header } from "@/components/header";
+import { MaterialIcon } from "@/components/material-icon";
 import { PagerTabs } from "@/components/pager-tabs";
 import { RowList } from "@/components/row-list";
 import { useSideMenu } from "@/components/side-menu";
@@ -63,7 +63,7 @@ const BellButton = ({ anime, entry }: { anime: AnimeSummary; entry: LibraryEntry
         void toggle();
       }}
     >
-      <Ionicons
+      <MaterialIcon
         color={active ? colors.accent : colors.text}
         name={active ? "notifications" : "notifications-outline"}
         size={24}

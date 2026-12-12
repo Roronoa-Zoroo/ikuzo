@@ -9,6 +9,7 @@ import { AppState, StyleSheet } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { loadIconFont } from "@/components/material-icon";
 import { showToast, ToastHost } from "@/components/toast";
 import { useAccounts } from "@/lib/accounts";
 import { whenLibraryReady } from "@/lib/db";
@@ -127,12 +128,10 @@ const RootLayout = () => {
 
   useEffect(() => {
     const load = async () => {
-      let next: LoadState = "ready";
-      try {
-        await whenLibraryReady();
-      } catch {
-        next = "failed";
-      }
+      // The icon font loads alongside the library, so icons are there from the first frame.
+      // If it fails, each icon loads it when it first shows.
+      const [library] = await Promise.allSettled([whenLibraryReady(), loadIconFont()]);
+      const next: LoadState = library.status === "fulfilled" ? "ready" : "failed";
       setState(next);
       void SplashScreen.hideAsync();
       if (next === "failed") {

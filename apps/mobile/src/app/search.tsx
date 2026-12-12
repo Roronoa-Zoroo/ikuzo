@@ -301,7 +301,7 @@ const SearchScreen = () => {
       />
       <RowList
         data={items}
-        empty={<EmptyState icon="search-outline" title={`Search your shows and ${site}`} />}
+        empty={<EmptyState icon="search" title={`Search your shows and ${site}`} />}
         getItemType={(item) => item.kind}
         keyboardDismissMode="on-drag"
         keyboardShouldPersistTaps="handled"

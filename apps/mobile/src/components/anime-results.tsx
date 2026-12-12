@@ -56,7 +56,7 @@ export const AnimeResults = ({ query, header, emptyTitle = "No results" }: Anime
   return (
     <RowList
       data={items}
-      empty={query.data === undefined ? undefined : <EmptyState icon="search-outline" title={emptyTitle} />}
+      empty={query.data === undefined ? undefined : <EmptyState icon="search" title={emptyTitle} />}
       keyExtractor={animeKey}
       ListFooterComponent={query.isFetchingNextPage ? <ActivityIndicator color={colors.accent} /> : undefined}
       ListHeaderComponent={header}

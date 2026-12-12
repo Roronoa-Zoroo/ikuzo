@@ -1,8 +1,8 @@
-import Ionicons from "@expo/vector-icons/Ionicons";
 import type { AnimeDetail } from "@ikuzo/anime/types";
 import { useState } from "react";
 import { StyleSheet, TextInput, View } from "react-native";
 
+import { MaterialIcon } from "@/components/material-icon";
 import { Section } from "@/components/section";
 import { AppText } from "@/components/text";
 import { Touchable } from "@/components/touchable";
@@ -95,7 +95,7 @@ export const NotesTab = ({ anime, entry }: { anime: AnimeDetail; entry: LibraryE
                 deleteNoteWithUndo(note.id);
               }}
             >
-              <Ionicons color={colors.textMuted} name="trash-outline" size={18} />
+              <MaterialIcon color={colors.textMuted} name="trash-outline" size={18} />
             </Touchable>
           </View>
           <AppText>{note.text}</AppText>

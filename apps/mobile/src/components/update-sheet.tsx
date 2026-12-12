@@ -1,4 +1,3 @@
-import Ionicons from "@expo/vector-icons/Ionicons";
 import type { AnimeSummary } from "@ikuzo/anime/types";
 import { useState } from "react";
 import { ScrollView, StyleSheet, TextInput, View } from "react-native";
@@ -9,6 +8,7 @@ import { displayTitle, library, useEntry, useSettings, WATCH_STATUS_LABELS, WATC
 import type { WatchStatus } from "@/lib/store";
 import { colors, fontSize, radius, spacing, fontFamily } from "@/lib/theme";
 
+import { MaterialIcon } from "./material-icon";
 import { SlidePanel } from "./slide-panel";
 import { AppText } from "./text";
 import { Touchable } from "./touchable";
@@ -112,7 +112,7 @@ const Form = ({ anime, onClose }: Omit<UpdateSheetProps, "visible">) => {
           }}
           style={styles.stepButton}
         >
-          <Ionicons color={colors.text} name="remove" size={22} />
+          <MaterialIcon color={colors.text} name="remove" size={22} />
         </Touchable>
         <TextInput
           accessibilityLabel="Episodes watched"
@@ -131,7 +131,7 @@ const Form = ({ anime, onClose }: Omit<UpdateSheetProps, "visible">) => {
           }}
           style={styles.stepButton}
         >
-          <Ionicons color={colors.text} name="add" size={22} />
+          <MaterialIcon color={colors.text} name="add" size={22} />
         </Touchable>
       </View>
 

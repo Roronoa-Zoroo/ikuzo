@@ -1,9 +1,10 @@
-import Ionicons from "@expo/vector-icons/Ionicons";
 import { HttpError } from "@ikuzo/anime/errors";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
 
 import { colors, radius, spacing } from "@/lib/theme";
 
+import { MaterialIcon } from "./material-icon";
+import type { IconName } from "./material-icon";
 import { AppText } from "./text";
 import { Touchable } from "./touchable";
 
@@ -54,7 +55,7 @@ export const describeError = (error: unknown): string => {
 
 export const ErrorState = ({ error, onRetry }: { error: unknown; onRetry?: () => void }) => (
   <View style={styles.center}>
-    <Ionicons color={colors.textMuted} name="cloud-offline-outline" size={40} />
+    <MaterialIcon color={colors.textMuted} name="cloud-offline-outline" size={40} />
     <AppText style={styles.message} variant="caption">
       {describeError(error)}
     </AppText>
@@ -66,17 +67,9 @@ export const ErrorState = ({ error, onRetry }: { error: unknown; onRetry?: () =>
   </View>
 );
 
-export const EmptyState = ({
-  icon,
-  title,
-  message,
-}: {
-  icon: keyof typeof Ionicons.glyphMap;
-  title: string;
-  message?: string;
-}) => (
+export const EmptyState = ({ icon, title, message }: { icon: IconName; title: string; message?: string }) => (
   <View style={styles.center}>
-    <Ionicons color={colors.textSubtle} name={icon} size={48} />
+    <MaterialIcon color={colors.textSubtle} name={icon} size={48} />
     <AppText variant="label">{title}</AppText>
     {message === undefined ? null : (
       <AppText style={styles.message} variant="caption">

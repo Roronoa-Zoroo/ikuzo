@@ -1,8 +1,8 @@
-import Ionicons from "@expo/vector-icons/Ionicons";
 import type { AnimeDetail } from "@ikuzo/anime/types";
 import { useState } from "react";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
 
+import { MaterialIcon } from "@/components/material-icon";
 import { Section } from "@/components/section";
 import { SkeletonListCard } from "@/components/skeleton";
 import { ErrorState } from "@/components/states";
@@ -197,7 +197,7 @@ const SongList = ({ title, songs }: { title: string; songs: string[] }) => (
         }}
         style={styles.song}
       >
-        <Ionicons color={colors.accent} name="musical-notes" size={18} />
+        <MaterialIcon color={colors.accent} name="musical-notes" size={18} />
         <AppText style={styles.songText}>{song}</AppText>
       </Touchable>
     ))}

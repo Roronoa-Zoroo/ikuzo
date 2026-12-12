@@ -1,4 +1,3 @@
-import Ionicons from "@expo/vector-icons/Ionicons";
 import type { BrowseList } from "@ikuzo/anime/types";
 import { SOURCE_LABELS } from "@ikuzo/anime/types";
 import { useMutation } from "@tanstack/react-query";
@@ -7,6 +6,7 @@ import { ActivityIndicator, Alert, ScrollView, StyleSheet, View } from "react-na
 
 import { AnimeCarousel } from "@/components/anime-carousel";
 import { Header } from "@/components/header";
+import { MaterialIcon } from "@/components/material-icon";
 import { useSideMenu } from "@/components/side-menu";
 import { describeError } from "@/components/states";
 import { AppText } from "@/components/text";
@@ -122,7 +122,7 @@ const DiscoverScreen = () => {
           {random.isPending ? (
             <ActivityIndicator color={colors.text} />
           ) : (
-            <Ionicons color={colors.text} name="shuffle" size={22} />
+            <MaterialIcon color={colors.text} name="shuffle" size={22} />
           )}
           <AppText variant="label">Don&apos;t know what to watch? Random anime</AppText>
         </Touchable>
