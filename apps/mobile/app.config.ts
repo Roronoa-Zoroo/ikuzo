@@ -1,5 +1,6 @@
 import type { ConfigContext, ExpoConfig } from "expo/config";
 
+import { withAbiSplits } from "./plugins/with-abi-splits.ts";
 import { withAniDbCleartext } from "./plugins/with-anidb-cleartext.ts";
 
 const BACKGROUND = "#0f1626";
@@ -7,8 +8,11 @@ const GOOGLE_SANS = "./node_modules/@expo-google-fonts/google-sans";
 const GOOGLE_SANS_WEIGHTS = ["400Regular", "500Medium", "600SemiBold", "700Bold"];
 const BUNDLE_ID = "io.github.roronoazoroo.ikuzo";
 
+// The app's own config plugins, in ./plugins.
+const withLocalPlugins = (app: ExpoConfig) => withAbiSplits(withAniDbCleartext(app));
+
 const config = ({ config: base }: ConfigContext): ExpoConfig =>
-  withAniDbCleartext({
+  withLocalPlugins({
     ...base,
     android: {
       adaptiveIcon: {

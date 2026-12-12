@@ -118,4 +118,4 @@ pnpm --filter mobile export     # bundle the app the way a release build does
 cd apps/mobile && npx expo-doctor
 ```
 
-CI (`.github/workflows/android-apk.yml`) runs these, builds the APK, launches it on an emulator and fails if it crashes.
+CI (`.github/workflows/android-apk.yml`) runs these, builds one APK per CPU architecture (`apps/mobile/plugins/with-abi-splits.ts`), launches the x86_64 one on an emulator and fails if it crashes.

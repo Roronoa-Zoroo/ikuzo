@@ -1,13 +1,19 @@
 #!/usr/bin/env bash
 # Usage: android-smoke.sh <apk-dir> <package> <output-dir>
-# Installs the APK, launches it, taps through the bottom tabs and fails on any
-# JavaScript error or native crash, or if the app is no longer running.
+# Installs the APK, launches it, taps through the bottom tabs, swipes between
+# lists, opens every other screen by deep link, and fails on any JavaScript
+# error or native crash, or if the app is no longer running. A screenshot of
+# each step is saved for review.
 set -u
 APK_DIR=$1
 PACKAGE=$2
 OUT=$3
 START_WAIT=20
 TAB_WAIT=8
+PAGE_WAIT=8
+SWIPE_WAIT=3
+# Screens outside the tab bar, as ikuzo:// paths.
+PAGES="anime/anilist/21 character/anilist/40 characters/anilist/21 search settings seasonal continue favorites recommendations browse/popular"
 mkdir -p "$OUT"
 
 adb install -r "$(ls "$APK_DIR"/*.apk | head -n 1)"
@@ -25,6 +31,36 @@ for TAB in 0 1 2 3 4; do
   sleep "$TAB_WAIT"
   adb exec-out screencap -p > "$OUT/tab-$TAB.png"
 done
+
+# Swipe from horizontal position $1 to $2 (fractions of the width, in tenths) across the middle of the screen.
+swipe() {
+  adb shell input swipe "$((WIDTH * $1 / 10))" "$((HEIGHT / 2))" "$((WIDTH * $2 / 10))" "$((HEIGHT / 2))" 300
+  sleep "$SWIPE_WAIT"
+}
+
+# Home: swipe to the next list and back.
+adb shell input tap "$((WIDTH / 10))" "$TAB_Y"
+sleep "$SWIPE_WAIT"
+swipe 8 2
+adb exec-out screencap -p > "$OUT/home-swiped.png"
+swipe 2 8
+
+for PAGE in $PAGES; do
+  NAME=$(echo "$PAGE" | tr / -)
+  adb shell am start -W -a android.intent.action.VIEW -d "ikuzo://$PAGE" "$PACKAGE" > /dev/null
+  sleep "$PAGE_WAIT"
+  adb exec-out screencap -p > "$OUT/page-$NAME.png"
+  if [ "$PAGE" = "anime/anilist/21" ]; then
+    # A show's tabs: swipe to Episodes and Notes.
+    for STEP in 1 2; do
+      swipe 8 2
+      adb exec-out screencap -p > "$OUT/page-$NAME-tab-$STEP.png"
+    done
+  fi
+  adb shell input keyevent KEYCODE_BACK
+  sleep "$SWIPE_WAIT"
+done
+adb exec-out screencap -p > "$OUT/z-after-back.png"
 
 adb logcat -d > "$OUT/logcat.txt"
 
@@ -48,6 +84,6 @@ if ! adb shell pidof "$PACKAGE" > /dev/null; then
   FAILED=1
 fi
 if [ "$FAILED" -eq 0 ]; then
-  echo "App launched, all tabs opened, no errors logged."
+  echo "App launched, every screen opened, no errors logged."
 fi
 exit "$FAILED"
