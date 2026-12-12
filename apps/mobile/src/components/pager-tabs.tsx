@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 import PagerView from "react-native-pager-view";
-import { useSharedValue } from "react-native-reanimated";
+import type { PagerViewOnPageScrollEvent } from "react-native-pager-view";
+import { createAnimatedComponent, useEvent, useSharedValue } from "react-native-reanimated";
 
 import { TabStrip } from "./tab-strip";
 import type { TabItem } from "./tab-strip";
@@ -13,6 +14,9 @@ interface PagerTabsProps<T extends string> {
   onChange: (key: T) => void;
   renderPage: (key: T) => ReactNode;
 }
+
+/** A PagerView whose scroll events can be handled on the UI thread. */
+const AnimatedPagerView = createAnimatedComponent(PagerView);
 
 const styles = StyleSheet.create({
   page: { flex: 1 },
@@ -33,6 +37,16 @@ export const PagerTabs = <T extends string>({ tabs, value, onChange, renderPage 
   const position = useSharedValue(index);
   const [visited, setVisited] = useState<ReadonlySet<number>>(() => new Set([index - 1, index, index + 1]));
   const settled = useRef(index);
+
+  // The underline follows the swipe on the UI thread, so it stays smooth while a page that
+  // was just reached renders on the JavaScript thread.
+  const onPageScroll = useEvent<PagerViewOnPageScrollEvent>(
+    (event) => {
+      "worklet";
+      position.set(event.position + event.offset);
+    },
+    ["onPageScroll"]
+  );
 
   const markVisited = (page: number) => {
     setVisited((current) => (current.has(page) ? current : new Set([...current, page - 1, page, page + 1])));
@@ -57,12 +71,10 @@ export const PagerTabs = <T extends string>({ tabs, value, onChange, renderPage 
         tabs={tabs}
         value={value}
       />
-      <PagerView
+      <AnimatedPagerView
         initialPage={index}
         offscreenPageLimit={1}
-        onPageScroll={(event) => {
-          position.set(event.nativeEvent.position + event.nativeEvent.offset);
-        }}
+        onPageScroll={onPageScroll}
         onPageSelected={(event) => {
           const page = event.nativeEvent.position;
           const tab = tabs[page];
@@ -80,7 +92,7 @@ export const PagerTabs = <T extends string>({ tabs, value, onChange, renderPage 
             {visited.has(tabIndex) ? renderPage(tab.key) : null}
           </View>
         ))}
-      </PagerView>
+      </AnimatedPagerView>
     </View>
   );
 };

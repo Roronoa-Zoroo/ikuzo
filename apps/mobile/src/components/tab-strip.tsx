@@ -33,6 +33,11 @@ interface TabFrame {
 }
 
 const INDICATOR_HEIGHT = 3;
+/** Material's tab height. A fixed height (not the label's) means the strip's size is known up front. */
+const TAB_HEIGHT = 48;
+const BORDER_WIDTH = 1;
+/** The whole strip, for screens that make room for it before it has been laid out. */
+export const TAB_STRIP_HEIGHT = TAB_HEIGHT + BORDER_WIDTH;
 
 const styles = StyleSheet.create({
   indicator: {
@@ -45,8 +50,8 @@ const styles = StyleSheet.create({
   },
   label: { fontSize: fontSize.sm, fontWeight: "600", letterSpacing: 1 },
   row: { paddingHorizontal: spacing.sm },
-  tab: { paddingHorizontal: spacing.md, paddingVertical: spacing.md },
-  wrapper: { backgroundColor: colors.background, borderBottomColor: colors.border, borderBottomWidth: 1 },
+  tab: { height: TAB_HEIGHT, justifyContent: "center", paddingHorizontal: spacing.md },
+  wrapper: { backgroundColor: colors.background, borderBottomColor: colors.border, borderBottomWidth: BORDER_WIDTH },
 });
 
 /** Scrollable top tabs whose underline slides (or tracks a swipe) like Material's TabLayout. */

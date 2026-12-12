@@ -53,6 +53,9 @@ export const SlidePanel = ({ visible, onClose, edge, panelStyle, children }: Sli
   const [closing, setClosing] = useState(false);
   const [wasVisible, setWasVisible] = useState(visible);
   const progress = useSharedValue(0);
+  // How far the panel slides: its own width or height, as a drawer or bottom sheet does, so it
+  // shows from the first frame. Until it has been measured, the screen size keeps it out of sight.
+  const travel = useSharedValue(edge === "bottom" ? height : width);
   const timing = TIMINGS[edge];
 
   // Adjusting state during render when a prop changes (React's recommended pattern).
@@ -77,11 +80,11 @@ export const SlidePanel = ({ visible, onClose, edge, panelStyle, children }: Sli
 
   const backdropStyle = useAnimatedStyle(() => ({ opacity: Math.min(1, Math.max(0, progress.value)) }));
   const panelAnimatedStyle = useAnimatedStyle(() => {
-    const hidden = 1 - progress.value;
+    const offset = (1 - progress.value) * travel.value;
     if (edge === "bottom") {
-      return { transform: [{ translateY: hidden * height }] };
+      return { transform: [{ translateY: offset }] };
     }
-    return { transform: [{ translateX: (edge === "left" ? -hidden : hidden) * width }] };
+    return { transform: [{ translateX: edge === "left" ? -offset : offset }] };
   });
 
   if (!visible && !closing) {
@@ -91,9 +94,20 @@ export const SlidePanel = ({ visible, onClose, edge, panelStyle, children }: Sli
   return (
     <Modal animationType="none" onRequestClose={onClose} statusBarTranslucent transparent visible>
       <Animated.View style={[StyleSheet.absoluteFill, styles.backdrop, backdropStyle]}>
-        <Pressable accessibilityLabel="Close" onPress={onClose} style={StyleSheet.absoluteFill} />
+        <Pressable
+          accessibilityLabel="Close"
+          accessibilityRole="button"
+          onPress={onClose}
+          style={StyleSheet.absoluteFill}
+        />
       </Animated.View>
-      <Animated.View style={[styles[edge], panelStyle, panelAnimatedStyle]}>
+      <Animated.View
+        onLayout={(event) => {
+          const { layout } = event.nativeEvent;
+          travel.set(edge === "bottom" ? layout.height : layout.width);
+        }}
+        style={[styles[edge], panelStyle, panelAnimatedStyle]}
+      >
         <View style={{ flex: edge === "bottom" ? 0 : 1 }}>{children}</View>
       </Animated.View>
     </Modal>

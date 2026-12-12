@@ -20,14 +20,15 @@ interface ToastMessage {
 interface ToastState {
   current?: ToastMessage;
   show: (text: string, action?: ToastMessage["action"]) => void;
-  hide: () => void;
+  /** Hides the bar; with an id, only if that message is still the one showing. */
+  hide: (id?: number) => void;
 }
 
 let nextId = 1;
 
 export const useToast = create<ToastState>()((set) => ({
-  hide: () => {
-    set({ current: undefined });
+  hide: (id) => {
+    set((state) => (id === undefined || state.current?.id === id ? { current: undefined } : state));
   },
   show: (text, action) => {
     nextId += 1;
@@ -35,16 +36,8 @@ export const useToast = create<ToastState>()((set) => ({
   },
 }));
 
-const hideToast = () => {
-  useToast.getState().hide();
-};
-
-/** Animation callback: unmount the bar once it has fully slid away. */
-const hideWhenFinished = (finished?: boolean) => {
-  "worklet";
-  if (finished === true) {
-    scheduleOnRN(hideToast);
-  }
+const hideToast = (id: number) => {
+  useToast.getState().hide(id);
 };
 
 /** Shortcut for code outside components. */
@@ -76,8 +69,8 @@ const styles = StyleSheet.create({
 });
 
 /**
- * Confirmation bar ("Episode 5 watched · Undo"). Slides in with anYme's 700 ms
- * overshoot and out with its 500 ms anticipate curve.
+ * Confirmation bar ("Episode 5 watched · Undo"). Slides in with anYme's overshoot
+ * curve and out with its anticipate curve, both shorter than anYme's (lib/motion.ts).
  */
 export const ToastHost = () => {
   const insets = useSafeAreaInsets();
@@ -93,9 +86,18 @@ export const ToastHost = () => {
     }
     progress.set(0);
     progress.set(withTiming(1, { duration: duration.slideIn, easing: easing.overshoot }));
+    const { id } = message;
     const timer = setTimeout(
       () => {
-        progress.set(withTiming(0, { duration: duration.slideOut, easing: easing.anticipate }, hideWhenFinished));
+        progress.set(
+          withTiming(0, { duration: duration.slideOut, easing: easing.anticipate }, (finished) => {
+            "worklet";
+            // Unmount once it has slid away, unless a newer message replaced it meanwhile.
+            if (finished === true) {
+              scheduleOnRN(hideToast, id);
+            }
+          })
+        );
       },
       message.action === undefined ? VISIBLE_MS : ACTION_VISIBLE_MS
     );

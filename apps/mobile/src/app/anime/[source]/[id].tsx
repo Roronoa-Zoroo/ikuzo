@@ -29,7 +29,7 @@ import { ImageViewer } from "@/components/image-viewer";
 import { OptionsSheet } from "@/components/options-sheet";
 import type { OptionItem } from "@/components/options-sheet";
 import { ErrorState, Loading } from "@/components/states";
-import { TabStrip } from "@/components/tab-strip";
+import { TAB_STRIP_HEIGHT, TabStrip } from "@/components/tab-strip";
 import { AppText } from "@/components/text";
 import { Touchable } from "@/components/touchable";
 import { confirmRemove } from "@/lib/episodes";
@@ -214,8 +214,12 @@ const Detail = ({ anime, partial }: { anime: AnimeDetail; partial: boolean }) =>
   const [viewing, setViewing] = useState(false);
   /** Which way the last tab change went, so the new tab slides in from that side. */
   const [direction, setDirection] = useState(0);
-  const [tabsTop, setTabsTop] = useState(BANNER_HEIGHT + POSTER_HEIGHT / 2);
-  const [tabsHeight, setTabsHeight] = useState(0);
+  /** The poster row starts high enough for the poster to hang POSTER_OVERHANG below the banner. */
+  const heroTop = insets.top + BANNER_HEIGHT - (POSTER_HEIGHT - POSTER_OVERHANG);
+  // Both sizes are known, so the tab strip and the room left for it are right from the first
+  // frame instead of jumping into place once measured. onLayout still corrects them if needed.
+  const [tabsTop, setTabsTop] = useState(heroTop + POSTER_HEIGHT + spacing.md);
+  const [tabsHeight, setTabsHeight] = useState(TAB_STRIP_HEIGHT);
   const title = displayTitle(anime, language);
   // One query each for the whole page: the tabs get the results as props instead of asking again.
   const entry = useEntry(anime);
@@ -379,7 +383,7 @@ const Detail = ({ anime, partial }: { anime: AnimeDetail; partial: boolean }) =>
             const { y, height } = event.nativeEvent.layout;
             setTabsTop(y + height);
           }}
-          style={[styles.hero, { marginTop: insets.top + BANNER_HEIGHT - (POSTER_HEIGHT - POSTER_OVERHANG) }]}
+          style={[styles.hero, { marginTop: heroTop }]}
         >
           <Touchable
             accessibilityLabel="View poster"
