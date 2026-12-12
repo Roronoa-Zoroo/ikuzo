@@ -7,7 +7,7 @@ import { StyleSheet, View } from "react-native";
 import { AnimeRow } from "@/components/anime-row";
 import { Header } from "@/components/header";
 import { RowList } from "@/components/row-list";
-import { EmptyState, Loading } from "@/components/states";
+import { EmptyState, ErrorState, Loading } from "@/components/states";
 import { AppText } from "@/components/text";
 import { openAnime } from "@/lib/nav";
 import { getProvider } from "@/lib/sources";
@@ -21,6 +21,35 @@ const styles = StyleSheet.create({
   because: { flex: 1 },
   screen: { backgroundColor: colors.background, flex: 1 },
 });
+
+interface NothingToRecommendProps {
+  hasSeeds: boolean;
+  error: unknown;
+  onRetry: () => void;
+}
+
+/** What the list shows when it has nothing to recommend. */
+const NothingToRecommend = ({ hasSeeds, error, onRetry }: NothingToRecommendProps) => {
+  if (!hasSeeds) {
+    return (
+      <EmptyState
+        icon="thumbs-up-outline"
+        message="Complete or score a few shows and recommendations will show up here."
+        title="Nothing to go on yet"
+      />
+    );
+  }
+  if (error !== null && error !== undefined) {
+    return <ErrorState error={error} onRetry={onRetry} />;
+  }
+  return (
+    <EmptyState
+      icon="thumbs-up-outline"
+      message="Everything recommended for your best shows is already in your list."
+      title="No new recommendations"
+    />
+  );
+};
 
 /**
  * "Because you liked…": recommendations of your best-scored (or most recently
@@ -46,6 +75,7 @@ const RecommendationsScreen = () => {
   });
 
   const pending = results.some((result) => result.isPending);
+  const failed = results.find((result) => result.isError);
   const ranked = useMemo(() => {
     const counts = new Map<string, { anime: AnimeSummary; votes: number; because: string[] }>();
     for (const [index, result] of results.entries()) {
@@ -76,16 +106,24 @@ const RecommendationsScreen = () => {
         }}
         title="Recommendations"
       />
-      {seeds.length === 0 ? (
-        <EmptyState
-          icon="thumbs-up-outline"
-          message="Complete or score a few shows and recommendations will show up here."
-          title="Nothing to go on yet"
-        />
-      ) : null}
       {seeds.length > 0 && pending && ranked.length === 0 ? <Loading /> : null}
       <RowList
         data={ranked}
+        empty={
+          seeds.length > 0 && pending ? undefined : (
+            <NothingToRecommend
+              error={failed?.error}
+              hasSeeds={seeds.length > 0}
+              onRetry={() => {
+                for (const result of results) {
+                  if (result.isError) {
+                    void result.refetch();
+                  }
+                }
+              }}
+            />
+          )
+        }
         keyExtractor={(item) => animeKey(item.anime)}
         renderItem={({ item }) => (
           <AnimeRow

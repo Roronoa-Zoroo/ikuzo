@@ -36,8 +36,11 @@ const styles = StyleSheet.create({
     gap: spacing.md,
     justifyContent: "center",
     marginHorizontal: spacing.md,
+    paddingHorizontal: spacing.lg,
     paddingVertical: spacing.md,
   },
+  // Wraps beside the icon on narrow screens instead of pushing it out of the button.
+  randomLabel: { flexShrink: 1 },
   screen: { backgroundColor: colors.background, flex: 1 },
   source: { paddingHorizontal: spacing.lg },
 });
@@ -124,7 +127,9 @@ const DiscoverScreen = () => {
           ) : (
             <MaterialIcon color={colors.text} name="shuffle" size={22} />
           )}
-          <AppText variant="label">Don&apos;t know what to watch? Random anime</AppText>
+          <AppText style={styles.randomLabel} variant="label">
+            Don&apos;t know what to watch? Random anime
+          </AppText>
         </Touchable>
         <SeasonRow />
         {LISTS.map((item) => (

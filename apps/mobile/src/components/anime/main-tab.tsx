@@ -109,7 +109,8 @@ const StatTile = ({
 }) => (
   <Touchable accessibilityRole="button" disabled={onPress === undefined} onPress={onPress} style={styles.statTile}>
     <MaterialCommunityIcons color={colors.textStrong} name={icon} size={24} />
-    <AppText numberOfLines={1} style={styles.statLabel}>
+    {/* Shrinks a little rather than cut off "Completed" or "Bookmark" on narrow phones. */}
+    <AppText adjustsFontSizeToFit minimumFontScale={0.8} numberOfLines={1} style={styles.statLabel}>
       {label}
     </AppText>
   </Touchable>
