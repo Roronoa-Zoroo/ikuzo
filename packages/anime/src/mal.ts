@@ -1,3 +1,4 @@
+import type { AniListClient } from "./anilist";
 import { createRateLimiter, fetchWithRetry, readJson } from "./http";
 import { completeIds } from "./ids";
 import { malNodeToSummary } from "./mal-account";
@@ -17,8 +18,9 @@ import type {
 /**
  * MyAnimeList data from the official API (api.myanimelist.net) with only the
  * app's client ID. It is fast and reliable, but has no characters, reviews,
- * themes or schedules: those come from Jikan, and from AniList (matched by MAL
- * id) when Jikan is unavailable.
+ * themes or schedules. Casts come from AniList (matched by MAL id), which answers
+ * far faster than Jikan; the rest comes from Jikan, and from AniList when Jikan
+ * is unavailable.
  */
 const API = "https://api.myanimelist.net/v2";
 const REQUEST_INTERVAL_MS = 350;
@@ -155,8 +157,8 @@ export interface MalProviderOptions {
   clientId: string;
   /** Jikan, for what the official API lacks. */
   jikan: AnimeProvider;
-  /** AniList, used when Jikan is down (shows matched by MAL id). */
-  anilist: AnimeProvider;
+  /** AniList, for casts and when Jikan is down (shows matched by MAL id). */
+  anilist: AniListClient;
 }
 
 export const createMalProvider = ({ clientId, jikan, anilist }: MalProviderOptions): AnimeProvider => {
@@ -211,14 +213,18 @@ export const createMalProvider = ({ clientId, jikan, anilist }: MalProviderOptio
       return await jikan.getCharacter(id);
     },
 
+    // The cast comes from AniList in one quick request. Jikan reads MyAnimeList's pages, often takes
+    // several seconds and sometimes gives up, so it is only asked for shows AniList has no cast for.
     async getCharacters(id) {
-      return await viaJikan(
-        async () => await jikan.getCharacters(id),
-        async () => {
-          const characters = await anilist.getCharacters(await aniListId(id));
-          return characters.map((character): CharacterRole => ({ ...character, source: "anilist" }));
+      try {
+        const cast = await anilist.castByMalId(id);
+        if (cast.length > 0) {
+          return cast.map((character): CharacterRole => ({ ...character, source: "anilist" }));
         }
-      );
+      } catch {
+        // Not on AniList, or AniList unreachable: Jikan below.
+      }
+      return await jikan.getCharacters(id);
     },
 
     getEpisodes: jikan.getEpisodes,

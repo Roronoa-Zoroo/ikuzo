@@ -316,6 +316,47 @@ const toPerson = (va: AniListVoiceActor): Person => ({
   name: va.name.full,
 });
 
+/**
+ * AniList gives at most 25 characters per page of a show's cast, so the cast query asks for the
+ * first pages together (as GraphQL aliases): up to 100 characters, main ones first, in one request.
+ */
+const CAST_PAGES = 4;
+const CAST_PAGE_SIZE = 25;
+const castPage = (page: number): string => `page${page}`;
+const castPageQuery = (page: number): string =>
+  `${castPage(page)}: characters(page: ${page}, sort: [ROLE, RELEVANCE], perPage: ${CAST_PAGE_SIZE}) { edges { role
+    node { id name { full } image { large } }
+    voiceActors { id name { full } image { large } languageV2 } } }`;
+const CAST_FIELDS = Array.from({ length: CAST_PAGES }, (_, index) => castPageQuery(index + 1)).join("\n");
+
+interface AniListCastEdge {
+  role: string;
+  node: { id: number; name: { full: string }; image?: { large?: string } };
+  voiceActors: AniListVoiceActor[];
+}
+
+/** The aliased pages of a cast query: page1 to page4. */
+type AniListCast = Partial<Record<string, { edges: AniListCastEdge[] }>>;
+
+const toCast = (media: AniListCast): CharacterRole[] => {
+  const cast = new Map<number, CharacterRole>();
+  for (let page = 1; page <= CAST_PAGES; page += 1) {
+    for (const edge of media[castPage(page)]?.edges ?? []) {
+      // A character on two pages (ties in the sort) is listed once.
+      if (!cast.has(edge.node.id)) {
+        cast.set(edge.node.id, {
+          id: edge.node.id,
+          image: edge.node.image?.large,
+          name: edge.node.name.full,
+          role: titleCase(edge.role),
+          voiceActors: edge.voiceActors.map(toPerson),
+        });
+      }
+    }
+  }
+  return [...cast.values()];
+};
+
 // ── Provider ──────────────────────────────────────────────────────────────
 
 /** One limiter for every AniList call in the app, signed in or not. */
@@ -396,6 +437,8 @@ export const mergeAniListEpisodes = (
 export type AniListClient = AnimeProvider & {
   /** Batch lookup by MyAnimeList id — used to get exact next-episode times for any show. */
   byMalIds: (malIds: number[]) => Promise<AnimeSummary[]>;
+  /** A MyAnimeList show's cast from AniList, found by its MyAnimeList id in the same request. */
+  castByMalId: (malId: number) => Promise<CharacterRole[]>;
   /** Batch lookup by AniList id, for shows that have no MyAnimeList id. */
   byIds: (ids: number[]) => Promise<AnimeSummary[]>;
 };
@@ -514,30 +557,19 @@ export const createAniListProvider = (): AniListClient => {
       };
     },
 
-    async getCharacters(id) {
-      const data = await query<{
-        Media: {
-          characters: {
-            edges: {
-              role: string;
-              node: { id: number; name: { full: string }; image?: { large?: string } };
-              voiceActors: AniListVoiceActor[];
-            }[];
-          };
-        };
-      }>(
-        `query ($id: Int) { Media(id: $id) { characters(sort: [ROLE, RELEVANCE], perPage: 50) { edges { role
-          node { id name { full } image { large } }
-          voiceActors { id name { full } image { large } languageV2 } } } } }`,
-        { id }
+    async castByMalId(malId) {
+      const data = await query<{ Media: AniListCast }>(
+        `query ($idMal: Int) { Media(idMal: $idMal, type: ANIME) { ${CAST_FIELDS} } }`,
+        { idMal: malId }
       );
-      return data.Media.characters.edges.map((edge): CharacterRole => ({
-        id: edge.node.id,
-        image: edge.node.image?.large,
-        name: edge.node.name.full,
-        role: titleCase(edge.role),
-        voiceActors: edge.voiceActors.map(toPerson),
-      }));
+      return toCast(data.Media);
+    },
+
+    async getCharacters(id) {
+      const data = await query<{ Media: AniListCast }>(`query ($id: Int) { Media(id: $id) { ${CAST_FIELDS} } }`, {
+        id,
+      });
+      return toCast(data.Media);
     },
 
     async getEpisodes(id) {

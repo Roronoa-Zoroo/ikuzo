@@ -13,7 +13,7 @@ TAB_WAIT=8
 PAGE_WAIT=8
 SWIPE_WAIT=3
 # Screens outside the tab bar, as ikuzo:// paths.
-PAGES="anime/anilist/21 character/anilist/40 characters/anilist/21 search settings seasonal continue favorites recommendations browse/popular"
+PAGES="anime/anilist/21 character/anilist/40 characters/anilist/21 characters/mal/21 search settings seasonal continue favorites recommendations browse/popular"
 mkdir -p "$OUT"
 
 adb install -r "$(ls "$APK_DIR"/*.apk | head -n 1)"
