@@ -49,7 +49,9 @@ const styles = StyleSheet.create({
   },
   date: { color: colors.text, fontSize: 13, fontWeight: "700", marginTop: 1 },
   footer: { alignItems: "center", flexDirection: "row", gap: spacing.sm, justifyContent: "space-between" },
+  footerStart: { alignItems: "center", flexDirection: "row", flexShrink: 1, gap: spacing.sm },
   footerText: { color: colors.text, fontSize: 13, fontWeight: "700" },
+  rating: { alignItems: "center", flexDirection: "row", gap: 2 },
   more: { borderRadius: radius.pill, marginRight: -4, marginTop: -2, padding: 2 },
   // The poster fills the card's full height, however tall the text makes it.
   poster: { backgroundColor: colors.surface, minHeight: POSTER_HEIGHT, width: POSTER_WIDTH },
@@ -150,15 +152,22 @@ export const AnimeRow = ({
         </View>
         <View style={styles.spacer} />
         <View style={styles.footer}>
-          {footer ?? (
-            <AppText style={styles.footerText}>
-              {progress === undefined
-                ? [anime.format, total === null ? undefined : `${total} eps`, anime.score?.toFixed(1)]
-                    .filter(Boolean)
-                    .join(" · ")
-                : `${progress}/${total ?? "?"}`}
-            </AppText>
-          )}
+          <View style={styles.footerStart}>
+            {footer ?? (
+              <AppText numberOfLines={1} style={styles.footerText}>
+                {progress === undefined
+                  ? [anime.format, total === null ? undefined : `${total} eps`].filter(Boolean).join(" · ")
+                  : `${progress}/${total ?? "?"}`}
+              </AppText>
+            )}
+            {/* The show's average rating, on every card: lists, search, calendar. */}
+            {anime.score === undefined ? null : (
+              <View accessibilityLabel={`Rated ${anime.score.toFixed(1)} out of 10`} style={styles.rating}>
+                <MaterialCommunityIcons color={colors.warning} name="star" size={14} />
+                <AppText style={styles.footerText}>{anime.score.toFixed(1)}</AppText>
+              </View>
+            )}
+          </View>
           {showStatus ? <StatusBadge status={anime.status} /> : null}
         </View>
         {progress === undefined ? null : (
