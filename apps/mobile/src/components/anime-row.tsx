@@ -2,7 +2,7 @@ import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import type { AnimeSummary } from "@ikuzo/anime/types";
 import { Image } from "expo-image";
 import type { ReactNode } from "react";
-import { StyleSheet, View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
 
 import { formatDateRange } from "@/lib/format";
 import { duration } from "@/lib/motion";
@@ -51,10 +51,7 @@ const styles = StyleSheet.create({
   footer: { alignItems: "center", flexDirection: "row", gap: spacing.sm, justifyContent: "space-between" },
   footerStart: { alignItems: "center", flexDirection: "row", flexShrink: 1, gap: spacing.sm },
   footerText: { color: colors.text, fontSize: 13, fontWeight: "700" },
-  rating: { alignItems: "center", flexDirection: "row", gap: 2 },
-  // Centred on the text's line box, the star sat about 1.5dp below the digits: the box keeps room
-  // for descenders that digits never use. Lift it to the digits' optical centre.
-  ratingStar: { transform: [{ translateY: -1.5 }] },
+  ratingStar: { color: colors.warning },
   more: { borderRadius: radius.pill, marginRight: -4, marginTop: -2, padding: 2 },
   // The poster fills the card's full height, however tall the text makes it.
   poster: { backgroundColor: colors.surface, minHeight: POSTER_HEIGHT, width: POSTER_WIDTH },
@@ -165,10 +162,11 @@ export const AnimeRow = ({
             )}
             {/* The show's average rating, on every card: lists, search, calendar. */}
             {anime.score === undefined ? null : (
-              <View accessibilityLabel={`Rated ${anime.score.toFixed(1)} out of 10`} style={styles.rating}>
-                <MaterialCommunityIcons color={colors.warning} name="star" size={14} style={styles.ratingStar} />
-                <AppText style={styles.footerText}>{anime.score.toFixed(1)}</AppText>
-              </View>
+              // The star is a text glyph inside the score's own text, so it shares the digits' baseline
+              // (an icon beside the text is centred on the line box and sits below the digits).
+              <AppText accessibilityLabel={`Rated ${anime.score.toFixed(1)} out of 10`} style={styles.footerText}>
+                <Text style={styles.ratingStar}>★</Text> {anime.score.toFixed(1)}
+              </AppText>
             )}
           </View>
           {showStatus ? <StatusBadge status={anime.status} /> : null}
