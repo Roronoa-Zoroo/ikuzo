@@ -2,11 +2,18 @@ import type { ConfigContext, ExpoConfig } from "expo/config";
 
 import { withAbiSplits } from "./plugins/with-abi-splits.ts";
 import { withAniDbCleartext } from "./plugins/with-anidb-cleartext.ts";
+import { readEnv } from "./src/lib/env.ts";
 
 const BACKGROUND = "#0f1626";
 const GOOGLE_SANS = "./node_modules/@expo-google-fonts/google-sans";
 const GOOGLE_SANS_WEIGHTS = ["400Regular", "500Medium", "600SemiBold", "700Bold"];
 const BUNDLE_ID = "io.github.roronoazoroo.ikuzo";
+/**
+ * CI builds set IKUZO_VERSION (0.1.<build number>) and IKUZO_BUILD_NUMBER, so each test build
+ * shows its own version in Settings and Android sees every build as newer than the last.
+ */
+const VERSION = readEnv(process.env.IKUZO_VERSION, "0.1.0");
+const BUILD_NUMBER = Number(readEnv(process.env.IKUZO_BUILD_NUMBER, "1"));
 
 // The app's own config plugins, in ./plugins.
 const withLocalPlugins = (app: ExpoConfig) => withAbiSplits(withAniDbCleartext(app));
@@ -23,6 +30,7 @@ const config = ({ config: base }: ConfigContext): ExpoConfig =>
       },
       package: BUNDLE_ID,
       predictiveBackGestureEnabled: false,
+      versionCode: BUILD_NUMBER,
     },
     backgroundColor: BACKGROUND,
     // The React Compiler memoizes components, so a change only re-renders what it affects.
@@ -78,7 +86,7 @@ const config = ({ config: base }: ConfigContext): ExpoConfig =>
     scheme: "ikuzo",
     slug: "ikuzo",
     userInterfaceStyle: "dark",
-    version: "0.1.0",
+    version: VERSION,
     web: { favicon: "./assets/favicon.png" },
   });
 
