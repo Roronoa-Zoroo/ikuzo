@@ -181,6 +181,8 @@ jobs:
           path: smoke/
 
   release:
+    # Only main publishes releases; other branches still build and pass the emulator test.
+    if: github.ref == 'refs/heads/main'
     needs: smoke-test
     runs-on: ubuntu-latest
     timeout-minutes: 10
