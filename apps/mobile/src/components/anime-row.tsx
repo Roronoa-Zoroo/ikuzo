@@ -52,6 +52,9 @@ const styles = StyleSheet.create({
   footerStart: { alignItems: "center", flexDirection: "row", flexShrink: 1, gap: spacing.sm },
   footerText: { color: colors.text, fontSize: 13, fontWeight: "700" },
   rating: { alignItems: "center", flexDirection: "row", gap: 2 },
+  // Centred on the text's line box, the star sat about 1.5dp below the digits: the box keeps room
+  // for descenders that digits never use. Lift it to the digits' optical centre.
+  ratingStar: { transform: [{ translateY: -1.5 }] },
   more: { borderRadius: radius.pill, marginRight: -4, marginTop: -2, padding: 2 },
   // The poster fills the card's full height, however tall the text makes it.
   poster: { backgroundColor: colors.surface, minHeight: POSTER_HEIGHT, width: POSTER_WIDTH },
@@ -163,7 +166,7 @@ export const AnimeRow = ({
             {/* The show's average rating, on every card: lists, search, calendar. */}
             {anime.score === undefined ? null : (
               <View accessibilityLabel={`Rated ${anime.score.toFixed(1)} out of 10`} style={styles.rating}>
-                <MaterialCommunityIcons color={colors.warning} name="star" size={14} />
+                <MaterialCommunityIcons color={colors.warning} name="star" size={14} style={styles.ratingStar} />
                 <AppText style={styles.footerText}>{anime.score.toFixed(1)}</AppText>
               </View>
             )}
