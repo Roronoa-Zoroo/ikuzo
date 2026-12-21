@@ -1,6 +1,7 @@
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { router, Tabs } from "expo-router";
 import { useEffect } from "react";
+import { useWindowDimensions } from "react-native";
 import type { ColorValue } from "react-native";
 
 import { SideMenu } from "@/components/side-menu";
@@ -57,7 +58,11 @@ const usePreloadTabs = () => {
   }, []);
 };
 
+/** Below this, the longest tab label only fits in smaller text (small or zoomed-in phones). */
+const NARROW_WIDTH = 360;
+
 const TabsLayout = () => {
+  const { width } = useWindowDimensions();
   usePreloadTabs();
   return (
     <>
@@ -73,8 +78,14 @@ const TabsLayout = () => {
           tabBarActiveTintColor: colors.accent,
           tabBarInactiveTintColor: colors.textSubtle,
           // The margin and width let a label use the tab button's own 5 px padding, so "Bookmarks"
-          // fits on phones 360 px wide.
-          tabBarLabelStyle: { fontFamily, fontSize: 13, fontWeight: "500", marginHorizontal: -5, maxWidth: "120%" },
+          // is not cut off on narrow phones.
+          tabBarLabelStyle: {
+            fontFamily,
+            fontSize: width < NARROW_WIDTH ? 11 : 13,
+            fontWeight: "500",
+            marginHorizontal: -5,
+            maxWidth: "120%",
+          },
           // Same colour as the page and no divider, like AHBottomNavigation in anYme.
           tabBarStyle: {
             backgroundColor: colors.background,
