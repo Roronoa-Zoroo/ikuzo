@@ -10,6 +10,7 @@ import { RowList } from "@/components/row-list";
 import { useSideMenu } from "@/components/side-menu";
 import { EmptyState } from "@/components/states";
 import { AppText } from "@/components/text";
+import { showToast } from "@/components/toast";
 import { UpdateSheet } from "@/components/update-sheet";
 import { confirmRemove, watchNextEpisode } from "@/lib/episodes";
 import { openAnime } from "@/lib/nav";
@@ -82,8 +83,12 @@ const useRefreshLibrary = () => {
       return;
     }
     setRefreshing(true);
-    // refreshLibrary never throws: failed shows are skipped and sync errors land in Settings.
-    await refreshLibrary();
+    try {
+      // Failed shows are skipped and sync errors land in Settings.
+      await refreshLibrary();
+    } catch {
+      showToast("Your list could not be refreshed. Try again.");
+    }
     setRefreshing(false);
   };
   return { refresh, refreshing };
@@ -132,8 +137,11 @@ const HomeScreen = () => {
   const openMenu = useSideMenu((state) => state.setOpen);
   const [tab, setTab] = useState<WatchStatus>("watching");
   const [sortOpen, setSortOpen] = useState(false);
+  // The show stays set while its sheet closes, so the sheet does not go blank as it slides out.
   const [menuFor, setMenuFor] = useState<LibraryEntry | undefined>();
+  const [menuOpen, setMenuOpen] = useState(false);
   const [editing, setEditing] = useState<LibraryEntry | undefined>();
+  const [editorOpen, setEditorOpen] = useState(false);
   const { refresh, refreshing } = useRefreshLibrary();
 
   const counts = useMemo(() => {
@@ -203,7 +211,10 @@ const HomeScreen = () => {
         renderPage={(status) => (
           <StatusList
             entries={lists[status]}
-            onMore={setMenuFor}
+            onMore={(entry) => {
+              setMenuFor(entry);
+              setMenuOpen(true);
+            }}
             onRefresh={() => {
               void refresh();
             }}
@@ -256,6 +267,7 @@ const HomeScreen = () => {
                   label: "Update",
                   onPress: () => {
                     setEditing(menuFor);
+                    setEditorOpen(true);
                   },
                 },
                 ...WATCH_STATUSES.filter((status) => status !== menuFor.status).map((status, index) => ({
@@ -285,18 +297,18 @@ const HomeScreen = () => {
               ]
         }
         onClose={() => {
-          setMenuFor(undefined);
+          setMenuOpen(false);
         }}
-        visible={menuFor !== undefined}
+        visible={menuOpen}
       />
 
       {editing === undefined ? null : (
         <UpdateSheet
           anime={editing.anime}
           onClose={() => {
-            setEditing(undefined);
+            setEditorOpen(false);
           }}
-          visible
+          visible={editorOpen}
         />
       )}
     </View>

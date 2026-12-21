@@ -5,7 +5,7 @@ import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { MaterialIcon } from "@/components/material-icon";
 import { Section } from "@/components/section";
 import { SkeletonListCard } from "@/components/skeleton";
-import { ErrorState } from "@/components/states";
+import { describeError, ErrorState } from "@/components/states";
 import { AppText } from "@/components/text";
 import { Touchable } from "@/components/touchable";
 import { openLink, youtubeSearchUrl } from "@/lib/links";
@@ -94,7 +94,8 @@ export const ReviewsTab = ({ anime }: { anime: AnimeDetail }) => {
   if (reviews.isPending) {
     return <Spinner />;
   }
-  if (reviews.isError) {
+  // A failed "Load more" (or refresh) keeps the reviews already here.
+  if (reviews.data === undefined) {
     return (
       <ErrorState
         error={reviews.error}
@@ -115,6 +116,11 @@ export const ReviewsTab = ({ anime }: { anime: AnimeDetail }) => {
       {items.map((review) => (
         <ReviewCard key={review.id} review={review} />
       ))}
+      {reviews.isFetchNextPageError ? (
+        <AppText style={styles.pad} variant="caption">
+          {describeError(reviews.error)}
+        </AppText>
+      ) : null}
       {reviews.hasNextPage ? (
         <Touchable
           accessibilityRole="button"
@@ -154,7 +160,7 @@ export const StatsTab = ({ anime }: { anime: AnimeDetail }) => {
   if (stats.isPending) {
     return <Spinner />;
   }
-  if (stats.isError) {
+  if (stats.data === undefined) {
     return (
       <ErrorState
         error={stats.error}
@@ -174,6 +180,7 @@ export const StatsTab = ({ anime }: { anime: AnimeDetail }) => {
         ))}
       </Section>
       <Section title="Score distribution">
+        {stats.data.scores.length === 0 ? <AppText variant="caption">No scores available right now.</AppText> : null}
         {stats.data.scores
           .toSorted((a, b) => b.score - a.score)
           .map((score) => (
@@ -216,7 +223,7 @@ export const SongsTab = ({ anime }: { anime: AnimeDetail }) => {
   if (themes.isPending) {
     return <Spinner />;
   }
-  if (themes.isError) {
+  if (themes.data === undefined) {
     return (
       <ErrorState
         error={themes.error}
@@ -234,8 +241,12 @@ export const SongsTab = ({ anime }: { anime: AnimeDetail }) => {
   );
 };
 
+/** Rows drawn at first and per "Show more": a thousand-episode show would freeze the page otherwise. */
+const EPISODES_PER_STEP = 100;
+
 export const EpisodesTab = ({ anime }: { anime: AnimeDetail }) => {
   const episodes = useEpisodes(anime);
+  const [shown, setShown] = useState(EPISODES_PER_STEP);
   if (episodes.isPending) {
     return (
       <View style={styles.tab}>
@@ -243,7 +254,7 @@ export const EpisodesTab = ({ anime }: { anime: AnimeDetail }) => {
       </View>
     );
   }
-  if (episodes.isError) {
+  if (episodes.data === undefined) {
     return (
       <ErrorState
         error={episodes.error}
@@ -260,7 +271,7 @@ export const EpisodesTab = ({ anime }: { anime: AnimeDetail }) => {
       </AppText>
     );
   }
-  const { url, site } = episodes.data;
+  const { episodes: list, url, site } = episodes.data;
   return (
     <View style={styles.tab}>
       <Section
@@ -268,9 +279,9 @@ export const EpisodesTab = ({ anime }: { anime: AnimeDetail }) => {
         onAction={() => {
           void openLink(url);
         }}
-        title={`Episodes (${episodes.data.episodes.length})`}
+        title={`Episodes (${list.length})`}
       >
-        {episodes.data.episodes.map((episode) => (
+        {list.slice(0, shown).map((episode) => (
           <View key={episode.key} style={styles.episode}>
             <AppText style={styles.episodeNumber} variant="label">
               {episode.number}
@@ -292,6 +303,17 @@ export const EpisodesTab = ({ anime }: { anime: AnimeDetail }) => {
           </View>
         ))}
       </Section>
+      {list.length > shown ? (
+        <Touchable
+          accessibilityRole="button"
+          onPress={() => {
+            setShown(shown + EPISODES_PER_STEP);
+          }}
+          style={styles.more}
+        >
+          <AppText variant="label">Show {Math.min(EPISODES_PER_STEP, list.length - shown)} more episodes</AppText>
+        </Touchable>
+      ) : null}
     </View>
   );
 };

@@ -75,7 +75,6 @@ const styles = StyleSheet.create({
 export const ToastHost = () => {
   const insets = useSafeAreaInsets();
   const message = useToast((state) => state.current);
-  const hide = useToast((state) => state.hide);
   const progress = useSharedValue(0);
 
   useEffect(() => {
@@ -129,8 +128,9 @@ export const ToastHost = () => {
           <Touchable
             accessibilityRole="button"
             onPress={() => {
+              // Hidden first: the action may show a message of its own.
+              hideToast(message.id);
               message.action?.onPress();
-              hide();
             }}
             style={styles.button}
           >

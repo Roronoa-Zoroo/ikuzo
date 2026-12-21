@@ -128,7 +128,8 @@ const DaySchedule = ({ day }: { day: number }) => {
   const rows = useMemo(
     () =>
       (schedule.data ?? [])
-        .map((anime) => ({ anime, next: estimateNextEpisode(anime, now) }))
+        // The schedule's own time first: an episode that aired earlier today keeps its time ("2h ago").
+        .map((anime) => ({ anime, next: anime.nextEpisode ?? estimateNextEpisode(anime, now) }))
         .toSorted(
           (a, b) => (a.next?.airingAt ?? Number.POSITIVE_INFINITY) - (b.next?.airingAt ?? Number.POSITIVE_INFINITY)
         ),
@@ -137,7 +138,7 @@ const DaySchedule = ({ day }: { day: number }) => {
   if (schedule.isPending) {
     return <Loading />;
   }
-  if (schedule.isError) {
+  if (schedule.data === undefined) {
     return (
       <ErrorState
         error={schedule.error}

@@ -72,7 +72,9 @@ const TabsLayout = () => {
           sceneStyle: { backgroundColor: colors.background },
           tabBarActiveTintColor: colors.accent,
           tabBarInactiveTintColor: colors.textSubtle,
-          tabBarLabelStyle: { fontFamily, fontSize: 13, fontWeight: "500" },
+          // The margin and width let a label use the tab button's own 5 px padding, so "Bookmarks"
+          // fits on phones 360 px wide.
+          tabBarLabelStyle: { fontFamily, fontSize: 13, fontWeight: "500", marginHorizontal: -5, maxWidth: "120%" },
           // Same colour as the page and no divider, like AHBottomNavigation in anYme.
           tabBarStyle: {
             backgroundColor: colors.background,

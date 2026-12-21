@@ -3,7 +3,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { FlatList, StyleSheet, View } from "react-native";
 
 import { Header } from "@/components/header";
-import { ErrorState, Loading } from "@/components/states";
+import { EmptyState, ErrorState, Loading } from "@/components/states";
 import { AppText } from "@/components/text";
 import { Touchable } from "@/components/touchable";
 import { openCharacter } from "@/lib/nav";
@@ -16,6 +16,7 @@ const AVATAR_HEIGHT = 80;
 
 const styles = StyleSheet.create({
   avatar: { backgroundColor: colors.surface, height: AVATAR_HEIGHT, width: AVATAR_WIDTH },
+  empty: { paddingTop: 80 },
   list: { gap: spacing.sm, padding: spacing.md },
   right: { alignItems: "flex-end" },
   rightText: { textAlign: "right" },
@@ -50,7 +51,7 @@ const CharactersScreen = () => {
         title="Characters"
       />
       {characters.isPending ? <Loading /> : null}
-      {characters.isError ? (
+      {characters.isError && characters.data === undefined ? (
         <ErrorState
           error={characters.error}
           onRetry={() => {
@@ -58,44 +59,51 @@ const CharactersScreen = () => {
           }}
         />
       ) : null}
-      <FlatList
-        contentContainerStyle={styles.list}
-        data={characters.data ?? []}
-        keyExtractor={(item) => String(item.id)}
-        renderItem={({ item }) => {
-          const va = item.voiceActors.find((person) => person.language === "Japanese") ?? item.voiceActors[0];
-          return (
-            <Touchable
-              accessibilityRole="button"
-              onPress={() => {
-                openCharacter(item.source ?? source, item.id);
-              }}
-              style={styles.row}
-            >
-              <Image source={item.image} style={styles.avatar} />
-              <View style={styles.side}>
-                <AppText numberOfLines={2} variant="label">
-                  {item.name}
-                </AppText>
-                <AppText variant="caption">{item.role}</AppText>
-              </View>
-              {va === undefined ? null : (
-                <>
-                  <View style={[styles.side, styles.right]}>
-                    <AppText numberOfLines={2} style={styles.rightText} variant="label">
-                      {va.name}
-                    </AppText>
-                    <AppText style={styles.rightText} variant="caption">
-                      {va.language}
-                    </AppText>
-                  </View>
-                  <Image source={va.image} style={styles.avatar} />
-                </>
-              )}
-            </Touchable>
-          );
-        }}
-      />
+      {characters.data === undefined ? null : (
+        <FlatList
+          contentContainerStyle={styles.list}
+          data={characters.data}
+          keyExtractor={(item) => String(item.id)}
+          ListEmptyComponent={
+            <View style={styles.empty}>
+              <EmptyState icon="albums-outline" title="No characters listed yet" />
+            </View>
+          }
+          renderItem={({ item }) => {
+            const va = item.voiceActors.find((person) => person.language === "Japanese") ?? item.voiceActors[0];
+            return (
+              <Touchable
+                accessibilityRole="button"
+                onPress={() => {
+                  openCharacter(item.source ?? source, item.id);
+                }}
+                style={styles.row}
+              >
+                <Image source={item.image} style={styles.avatar} />
+                <View style={styles.side}>
+                  <AppText numberOfLines={2} variant="label">
+                    {item.name}
+                  </AppText>
+                  <AppText variant="caption">{item.role}</AppText>
+                </View>
+                {va === undefined ? null : (
+                  <>
+                    <View style={[styles.side, styles.right]}>
+                      <AppText numberOfLines={2} style={styles.rightText} variant="label">
+                        {va.name}
+                      </AppText>
+                      <AppText style={styles.rightText} variant="caption">
+                        {va.language}
+                      </AppText>
+                    </View>
+                    <Image source={va.image} style={styles.avatar} />
+                  </>
+                )}
+              </Touchable>
+            );
+          }}
+        />
+      )}
     </View>
   );
 };

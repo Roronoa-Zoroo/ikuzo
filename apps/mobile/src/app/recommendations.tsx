@@ -93,6 +93,7 @@ const RecommendationsScreen = () => {
     }
     return [...counts.values()].toSorted((a, b) => b.votes - a.votes);
   }, [lookup, results, seeds]);
+  const loading = seeds.length > 0 && pending && ranked.length === 0;
 
   return (
     <View style={styles.screen}>
@@ -106,11 +107,12 @@ const RecommendationsScreen = () => {
         }}
         title="Recommendations"
       />
-      {seeds.length > 0 && pending && ranked.length === 0 ? <Loading /> : null}
-      <RowList
-        data={ranked}
-        empty={
-          seeds.length > 0 && pending ? undefined : (
+      {loading ? (
+        <Loading />
+      ) : (
+        <RowList
+          data={ranked}
+          empty={
             <NothingToRecommend
               error={failed?.error}
               hasSeeds={seeds.length > 0}
@@ -122,23 +124,23 @@ const RecommendationsScreen = () => {
                 }
               }}
             />
-          )
-        }
-        keyExtractor={(item) => animeKey(item.anime)}
-        renderItem={({ item }) => (
-          <AnimeRow
-            anime={item.anime}
-            footer={
-              <AppText numberOfLines={2} style={styles.because} variant="caption">
-                Because you liked {item.because.join(", ")}
-              </AppText>
-            }
-            onPress={() => {
-              openAnime(item.anime);
-            }}
-          />
-        )}
-      />
+          }
+          keyExtractor={(item) => animeKey(item.anime)}
+          renderItem={({ item }) => (
+            <AnimeRow
+              anime={item.anime}
+              footer={
+                <AppText numberOfLines={2} style={styles.because} variant="caption">
+                  Because you liked {item.because.join(", ")}
+                </AppText>
+              }
+              onPress={() => {
+                openAnime(item.anime);
+              }}
+            />
+          )}
+        />
+      )}
     </View>
   );
 };

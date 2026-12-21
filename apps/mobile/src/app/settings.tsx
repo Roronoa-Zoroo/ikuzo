@@ -90,13 +90,22 @@ const exportBackup = async () => {
 
 const plural = (count: number, word: string): string => `${count} ${word}${count === 1 ? "" : "s"}`;
 
+/** Puts the library back and says how it went. */
+const runUndoRestore = async () => {
+  try {
+    showToast((await undoRestore()) ? "Restore undone" : "Nothing to undo");
+  } catch (error) {
+    Alert.alert("Undo failed", errorText(error));
+  }
+};
+
 const runRestore = async (backup: ParsedBackup, mode: RestoreMode) => {
   try {
     await restoreBackup(backup, mode);
     showToast("Backup restored", {
       label: "Undo",
       onPress: () => {
-        void undoRestore();
+        void runUndoRestore();
       },
     });
   } catch (error) {
@@ -194,9 +203,8 @@ const UndoRestoreButton = () => {
   }
   const when = new Date(restoredAt).toLocaleString();
   const runUndo = async () => {
-    const done = await undoRestore();
-    setRestoredAt(undefined);
-    showToast(done ? "Restore undone" : "Nothing to undo");
+    await runUndoRestore();
+    setRestoredAt(await undoableRestoreAt());
   };
   return (
     <Button

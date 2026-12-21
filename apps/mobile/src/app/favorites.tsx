@@ -1,6 +1,6 @@
 import { router } from "expo-router";
 import { useState } from "react";
-import { FlatList, StyleSheet, View } from "react-native";
+import { FlatList, StyleSheet, useWindowDimensions, View } from "react-native";
 
 import { Header } from "@/components/header";
 import { PosterTile } from "@/components/poster-tile";
@@ -12,8 +12,9 @@ import { displayTitle, library, useFavoriteCharacters, useFavoriteShows, useSett
 import { colors, spacing } from "@/lib/theme";
 
 type FavoriteTab = "shows" | "characters";
-const COLUMNS = 3;
-const TILE_WIDTH = 108;
+const MIN_COLUMNS = 3;
+/** Wider screens (tablets, landscape) get more columns instead of bigger posters. */
+const TARGET_TILE_WIDTH = 120;
 
 const styles = StyleSheet.create({
   columns: { gap: spacing.md },
@@ -23,7 +24,16 @@ const styles = StyleSheet.create({
   screen: { backgroundColor: colors.background, flex: 1 },
 });
 
+/** Columns and tile size that exactly fill the screen between the grid's side paddings. */
+const useGrid = () => {
+  const { width } = useWindowDimensions();
+  const room = width - 2 * spacing.md;
+  const columns = Math.max(MIN_COLUMNS, Math.floor((room + spacing.md) / (TARGET_TILE_WIDTH + spacing.md)));
+  return { columns, tileWidth: Math.floor((room - (columns - 1) * spacing.md) / columns) };
+};
+
 const FavoritesScreen = () => {
+  const { columns, tileWidth } = useGrid();
   const [tab, setTab] = useState<FavoriteTab>("shows");
   const showList = useFavoriteShows();
   const characterList = useFavoriteCharacters();
@@ -55,7 +65,7 @@ const FavoritesScreen = () => {
           columnWrapperStyle={styles.columns}
           contentContainerStyle={styles.grid}
           data={showList}
-          key="shows"
+          key={`shows-${columns}`}
           keyExtractor={(item) => `${item.anime.source}:${item.anime.id}`}
           ListEmptyComponent={
             <View style={styles.empty}>
@@ -66,7 +76,7 @@ const FavoritesScreen = () => {
               />
             </View>
           }
-          numColumns={COLUMNS}
+          numColumns={columns}
           renderItem={({ item }) => (
             <PosterTile
               image={item.anime.image}
@@ -77,7 +87,7 @@ const FavoritesScreen = () => {
                 loadSavedAnime(item.anime);
               }}
               title={displayTitle(item.anime, language)}
-              width={TILE_WIDTH}
+              width={tileWidth}
             />
           )}
         />
@@ -86,7 +96,7 @@ const FavoritesScreen = () => {
           columnWrapperStyle={styles.columns}
           contentContainerStyle={styles.grid}
           data={characterList}
-          key="characters"
+          key={`characters-${columns}`}
           keyExtractor={(item) => item.key}
           ListEmptyComponent={
             <View style={styles.empty}>
@@ -97,7 +107,7 @@ const FavoritesScreen = () => {
               />
             </View>
           }
-          numColumns={COLUMNS}
+          numColumns={columns}
           renderItem={({ item }) => (
             <PosterTile
               favorite={{
@@ -111,7 +121,7 @@ const FavoritesScreen = () => {
                 openCharacter(item.source, item.id);
               }}
               title={item.name}
-              width={TILE_WIDTH}
+              width={tileWidth}
             />
           )}
         />

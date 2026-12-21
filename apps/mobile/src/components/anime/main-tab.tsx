@@ -11,6 +11,7 @@ import type { IconName } from "@/components/material-icon";
 import { PosterTile } from "@/components/poster-tile";
 import { Section } from "@/components/section";
 import { SkeletonLines, SkeletonTiles } from "@/components/skeleton";
+import { describeError } from "@/components/states";
 import { AppText } from "@/components/text";
 import { Touchable } from "@/components/touchable";
 import { UpdateSheet } from "@/components/update-sheet";
@@ -378,6 +379,16 @@ const Characters = ({ anime }: { anime: AnimeDetail }) => {
       title="Characters"
     >
       {characters.isPending ? <SkeletonTiles width={CHARACTER_TILE_WIDTH} /> : null}
+      {characters.isError && characters.data === undefined ? (
+        <AppText style={styles.pad} variant="caption">
+          {describeError(characters.error)}
+        </AppText>
+      ) : null}
+      {characters.data?.length === 0 ? (
+        <AppText style={styles.pad} variant="caption">
+          No characters listed yet.
+        </AppText>
+      ) : null}
       <FlatList
         contentContainerStyle={styles.carousel}
         data={characters.data?.slice(0, CHARACTER_PREVIEW) ?? []}

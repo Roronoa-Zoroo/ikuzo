@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, StyleSheet, TextInput, View } from "react-native";
 import type { TextInputInstance } from "react-native";
 
+import { NextPageFooter } from "@/components/anime-results";
 import { AnimeRow } from "@/components/anime-row";
 import { Header } from "@/components/header";
 import { RowList } from "@/components/row-list";
@@ -239,7 +240,7 @@ const SearchScreen = () => {
     void results.refetch();
   };
   const handleEndReached = () => {
-    if (enabled && results.hasNextPage && !results.isFetchingNextPage) {
+    if (enabled && results.hasNextPage && !results.isFetchingNextPage && !results.isFetchNextPageError) {
       void results.fetchNextPage();
     }
   };
@@ -312,7 +313,7 @@ const SearchScreen = () => {
         keyboardDismissMode="on-drag"
         keyboardShouldPersistTaps="handled"
         keyExtractor={(item) => item.key}
-        ListFooterComponent={results.isFetchingNextPage ? <ActivityIndicator color={colors.accent} /> : undefined}
+        ListFooterComponent={<NextPageFooter query={results} />}
         ListHeaderComponent={
           showFilters ? <FilterChips genres={genres.data ?? []} onChange={setFilters} value={filters} /> : undefined
         }

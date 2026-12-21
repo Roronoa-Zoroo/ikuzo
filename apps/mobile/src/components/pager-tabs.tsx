@@ -49,7 +49,8 @@ export const PagerTabs = <T extends string>({ tabs, value, onChange, renderPage 
   );
 
   const markVisited = (page: number) => {
-    setVisited((current) => (current.has(page) ? current : new Set([...current, page - 1, page, page + 1])));
+    const near = [page - 1, page, page + 1];
+    setVisited((current) => (near.every((item) => current.has(item)) ? current : new Set([...current, ...near])));
   };
 
   // A tab chosen outside the pager (tab strip tap, "Today" button) moves the pager.

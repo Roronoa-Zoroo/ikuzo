@@ -59,7 +59,7 @@ const CharacterScreen = () => {
       </View>
     );
   }
-  if (character.isError) {
+  if (character.data === undefined) {
     return (
       <View style={styles.screen}>
         <Header leading={back} title="Character" />

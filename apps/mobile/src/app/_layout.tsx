@@ -1,5 +1,5 @@
 import { parseJson } from "@ikuzo/anime/http";
-import { QueryClientProvider } from "@tanstack/react-query";
+import { focusManager, QueryClientProvider } from "@tanstack/react-query";
 import { Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
@@ -120,11 +120,27 @@ const TrackerSync = () => {
   return null;
 };
 
+/**
+ * Tells TanStack Query when the app is in front. Phones keep an app alive in the background for
+ * days: on return, what is on screen (and the air times behind reminders) refreshes if it is old.
+ */
+const useRefetchOnReturn = () => {
+  useEffect(() => {
+    const subscription = AppState.addEventListener("change", (state) => {
+      focusManager.setFocused(state === "active");
+    });
+    return () => {
+      subscription.remove();
+    };
+  }, []);
+};
+
 type LoadState = "loading" | "ready" | "failed";
 
 const RootLayout = () => {
   const insets = useSafeAreaInsets();
   const [state, setState] = useState<LoadState>("loading");
+  useRefetchOnReturn();
 
   useEffect(() => {
     const load = async () => {
