@@ -22,13 +22,14 @@ It keeps your watch lists, counts down to every next episode, notifies you when 
 
 In **Settings → Accounts** you can connect AniList, MyAnimeList or both:
 
-- **Connecting** imports your list (status, progress, score). If a show is in both your Ikuzo list and the service's, whichever copy changed most recently is kept.
+- **The first account owns your list:** Ikuzo shows it and edits it (status, progress, score). If your phone already has a list, you choose: upload the shows the account does not have, or use the account's list.
+- **A second account** receives a copy of every change and is never read back.
 - **Your changes go out automatically:** +1, status, score and deletions are sent to every connected account within a couple of seconds.
 - **Offline:** changes wait in a queue and are sent when the app is opened again or you pull to refresh.
 - **Expired sign-in:** changes stay queued until you tap **Reconnect**. Nothing is lost.
-- **Changes made on the websites** come in when the app starts or you pull to refresh Home.
+- **Changes made on the websites** come in when the app starts, when you return to it after a while, or when you pull to refresh Home. That includes removals; if a sync would remove many shows at once, Ikuzo asks first.
 
-Sign-in uses each service's OAuth flow for apps: the implicit grant on AniList and PKCE on MyAnimeList. No client secret is involved, and tokens are kept in the Android Keystore or iOS Keychain. Shows removed on the website are not removed from Ikuzo, so a sync never deletes anything on your phone. Sign-in needs a development or release build; Expo Go cannot open the `ikuzo://` sign-in links.
+Sign-in uses each service's OAuth flow for apps: the implicit grant on AniList and PKCE on MyAnimeList. No client secret is involved, and tokens are kept in the Android Keystore or iOS Keychain. Sign-in needs a development or release build; Expo Go cannot open the `ikuzo://` sign-in links.
 
 ## Data sources
 
