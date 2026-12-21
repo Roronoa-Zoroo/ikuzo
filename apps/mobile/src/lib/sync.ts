@@ -71,6 +71,8 @@ let flushing = false;
 let flushAgain = false;
 let flushTimer: ReturnType<typeof setTimeout> | undefined;
 let failures = 0;
+/** The message of the last failed send, so it can be cleared once sending works again. */
+let sendError: string | undefined;
 
 const randomHex = (bytes: number): string =>
   Array.from(getRandomBytes(bytes), (byte) => byte.toString(HEX).padStart(2, "0")).join("");
@@ -120,7 +122,15 @@ const liveSession = async (tracker: TrackerId): Promise<TrackerSession | undefin
   }
   // MyAnimeList tokens last about a month and can be renewed; AniList tokens last a year and cannot.
   if (tracker === "mal" && session.refreshToken !== undefined) {
-    return await refreshMal(session.refreshToken);
+    try {
+      return await refreshMal(session.refreshToken);
+    } catch (error) {
+      // Renewal starts a day early: when it fails (no network), the current token still works.
+      if (isAuthProblem(error) || session.expiresAt <= Date.now()) {
+        throw error;
+      }
+      return session;
+    }
   }
   return session.expiresAt > Date.now() ? session : undefined;
 };
@@ -204,6 +214,18 @@ const removeOp = (op: SyncOp): void => {
 
 const toPending = (op: SyncOp): PendingChange => ({ change: op.change, ids: op.ids, key: op.key, kind: op.kind });
 
+/** Shows a sending problem in Settings, and clears it once sending works again. */
+const reportSend = (error: string | undefined, willRetry: boolean): void => {
+  const { lastError, setStatus } = useAccounts.getState();
+  if (error !== undefined) {
+    setStatus({ lastError: error });
+  } else if (sendError !== undefined && lastError === sendError) {
+    setStatus({ lastError: undefined });
+  }
+  // Only problems a later attempt solves: a refused change stays on screen until the next sync.
+  sendError = willRetry ? error : undefined;
+};
+
 /** Sends queued changes that are due. A failing account is skipped until the retry; others carry on. */
 export const flush = async (): Promise<void> => {
   if (flushing) {
@@ -211,7 +233,7 @@ export const flush = async (): Promise<void> => {
     return;
   }
   flushing = true;
-  const { setNeedsSignIn, setStatus } = useAccounts.getState();
+  const { setNeedsSignIn } = useAccounts.getState();
   let lastError: string | undefined;
   let nextDue: number | undefined;
   let retry = false;
@@ -255,9 +277,7 @@ export const flush = async (): Promise<void> => {
     }
   } finally {
     flushing = false;
-    if (lastError !== undefined) {
-      setStatus({ lastError });
-    }
+    reportSend(lastError, retry);
   }
   failures = retry ? failures + 1 : 0;
   if (flushAgain) {
@@ -510,13 +530,20 @@ const signInMal = async (): Promise<TrackerSession | undefined> => {
   return await exchangeMalCode({ ...request, code: parseMalRedirect(result.url, state) });
 };
 
+/** How the phone's list and the account's compare. */
+export interface ListCounts {
+  localShows: number;
+  accountShows: number;
+  toUpload: number;
+}
+
 /** What connecting an account found, for the screen to ask the right question. */
 export type ConnectResult =
   | { kind: "cancelled" }
   /** First account and the phone's list was empty (or the same): the account's list is shown now. */
   | { kind: "synced"; summary: PullSummary }
   /** First account, but the phone has its own list: upload it or replace it with the account's? */
-  | { kind: "choose"; localShows: number; accountShows: number; toUpload: number }
+  | { kind: "choose"; counts?: ListCounts }
   /** A second account: it only receives a copy of changes. Copy the whole list to it now? */
   | { kind: "copy"; shows: number }
   /** An account that was already connected signed in again. */
@@ -547,9 +574,14 @@ export const connect = async (tracker: TrackerId): Promise<ConnectResult> => {
   const hadMain = mainTracker();
   const local = getEntries();
   const becomesMain = hadMain === undefined || hadMain === tracker;
-  const mustChoose = becomesMain && local.length > 0 && previous?.id !== profile.id;
+  // Signing in again does not answer a choice that is still open.
+  const stillOpen = useAccounts.getState().awaitingChoice === tracker;
+  const mustChoose = becomesMain && local.length > 0 && (stillOpen || previous?.id !== profile.id);
   // Before the account counts as connected, so no sync can touch the phone's list before the choice.
-  useAccounts.getState().setAwaitingChoice(mustChoose ? tracker : undefined);
+  // A second account leaves the first one's choice alone.
+  if (becomesMain) {
+    useAccounts.getState().setAwaitingChoice(mustChoose ? tracker : undefined);
+  }
   setProfile(tracker, profile);
   setNeedsSignIn(tracker, false);
   setStatus({ lastError: undefined });
@@ -562,37 +594,51 @@ export const connect = async (tracker: TrackerId): Promise<ConnectResult> => {
   if (!mustChoose) {
     return { kind: "synced", summary: await pull() };
   }
-  const list = await downloadList(tracker);
-  return {
-    accountShows: list.length,
-    kind: "choose",
-    localShows: local.length,
-    toUpload: planUpload(local, list).length,
-  };
+  try {
+    const list = await downloadList(tracker);
+    return {
+      counts: { accountShows: list.length, localShows: local.length, toUpload: planUpload(local, list).length },
+      kind: "choose",
+    };
+  } catch {
+    // Signed in, but the list did not arrive: the choice is the same, only without the numbers.
+    return { kind: "choose" };
+  }
 };
 
 /** Adds the phone's shows that the main account does not have to it, then shows the account's list. */
 export const uploadLocalList = async (): Promise<PullSummary> => {
-  useAccounts.getState().setAwaitingChoice(undefined);
+  const { enqueue, setAwaitingChoice } = useAccounts.getState();
   const tracker = mainTracker();
   if (tracker === undefined) {
+    setAwaitingChoice(undefined);
     return EMPTY_SUMMARY;
   }
-  const missing = planUpload(getEntries(), await downloadList(tracker));
-  const { enqueue } = useAccounts.getState();
+  // The choice stays open until the account's list is here. If the download fails, nothing syncs:
+  // a later sync would otherwise remove the shows that were never uploaded.
+  const list = await downloadList(tracker);
+  const missing = planUpload(getEntries(), list);
   const now = Date.now();
   for (const entry of missing) {
     enqueue(saveOp(entry, tracker, fullChange(entry), now));
   }
+  setAwaitingChoice(undefined);
   // Queued additions stay in the library while they upload; everything else follows the account.
   return await pull({ allowBulkRemoval: true });
 };
 
 /** Replaces the phone's list with the main account's list (the old one can be restored for a day). */
 export const replaceWithAccountList = async (): Promise<PullSummary> => {
-  useAccounts.getState().setAwaitingChoice(undefined);
+  const { awaitingChoice, setAwaitingChoice } = useAccounts.getState();
   await saveUndoSnapshot();
-  return await pull({ allowBulkRemoval: true });
+  setAwaitingChoice(undefined);
+  try {
+    return await pull({ allowBulkRemoval: true });
+  } catch (error) {
+    // The list was not replaced, so the choice is open again.
+    setAwaitingChoice(awaitingChoice);
+    throw error;
+  }
 };
 
 /** Copies every show to the copy account (it may have none of them yet). */
@@ -609,8 +655,16 @@ export const copyListTo = (tracker: TrackerId): number => {
 
 /** Makes `tracker` the main account: Ikuzo then shows its list (the current one can be restored for a day). */
 export const switchMain = async (tracker: TrackerId): Promise<PullSummary> => {
-  useAccounts.getState().setMain(tracker);
-  return await replaceWithAccountList();
+  const { setMain } = useAccounts.getState();
+  const previous = mainTracker();
+  setMain(tracker);
+  try {
+    return await replaceWithAccountList();
+  } catch (error) {
+    // The phone still shows the previous account's list, so that one stays the main account.
+    setMain(previous);
+    throw error;
+  }
 };
 
 /** Changes for `tracker` still waiting to be sent. */

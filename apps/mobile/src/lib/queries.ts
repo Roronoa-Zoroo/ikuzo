@@ -12,7 +12,14 @@ import type {
   Season,
   Source,
 } from "@ikuzo/anime/types";
-import { hashKey, QueryClient, queryOptions, useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import {
+  hashKey,
+  keepPreviousData,
+  QueryClient,
+  queryOptions,
+  useInfiniteQuery,
+  useQuery,
+} from "@tanstack/react-query";
 import { experimental_createQueryPersister } from "@tanstack/react-query-persist-client";
 import { useMemo } from "react";
 
@@ -388,6 +395,8 @@ export const useLibraryAiring = () => {
       }
       return result;
     },
+    // Adding or finishing one show does not send every countdown back to an estimate.
+    placeholderData: keepPreviousData,
     queryKey: ["library-airing-times", malIds, aniListIds],
     staleTime: 15 * MINUTE_MS,
   });
@@ -419,6 +428,6 @@ export const useLibraryAiring = () => {
     isRefetching: times.isRefetching,
     refetch: times.refetch,
     /** The exact air times have arrived (reminders wait for them). */
-    settled: times.data !== undefined,
+    settled: times.data !== undefined && !times.isPlaceholderData,
   };
 };

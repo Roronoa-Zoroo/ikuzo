@@ -69,6 +69,20 @@ const isAnime = (value: unknown): value is AnimeSummary =>
   typeof value.title === "string" &&
   isRecord(value.ids);
 
+const toStrings = (value: unknown): string[] =>
+  Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
+
+/** A show from untrusted JSON: its lists always exist, because search and Stats loop over them. */
+const parseAnime = (value: unknown): AnimeSummary | undefined =>
+  isAnime(value)
+    ? {
+        ...value,
+        episodes: typeof value.episodes === "number" ? value.episodes : null,
+        genres: toStrings(value.genres),
+        synonyms: toStrings(value.synonyms),
+      }
+    : undefined;
+
 const toNumber = (value: unknown, fallback: number): number =>
   typeof value === "number" && Number.isFinite(value) ? value : fallback;
 
@@ -106,13 +120,17 @@ export const parseNote = (key: string, value: unknown): Note | undefined =>
  * dropped instead of crashing the app or poisoning the database.
  */
 export const parseEntry = (key: string, value: unknown): LibraryEntry | undefined => {
-  if (!isRecord(value) || !isAnime(value.anime) || !isStatus(value.status)) {
+  if (!isRecord(value) || !isStatus(value.status)) {
+    return undefined;
+  }
+  const anime = parseAnime(value.anime);
+  if (anime === undefined) {
     return undefined;
   }
   const now = Date.now();
   return withIdFields({
     addedAt: toNumber(value.addedAt, now),
-    anime: value.anime,
+    anime,
     key: typeof value.key === "string" ? value.key : key,
     notes: toNotes(value.notes),
     notify: value.notify === true,
@@ -123,10 +141,12 @@ export const parseEntry = (key: string, value: unknown): LibraryEntry | undefine
   });
 };
 
-export const parseSaved = (key: string, value: unknown): SavedAnime | undefined =>
-  isRecord(value) && isAnime(value.anime)
-    ? { addedAt: toNumber(value.addedAt, Date.now()), anime: value.anime, key }
+export const parseSaved = (key: string, value: unknown): SavedAnime | undefined => {
+  const anime = isRecord(value) ? parseAnime(value.anime) : undefined;
+  return isRecord(value) && anime !== undefined
+    ? { addedAt: toNumber(value.addedAt, Date.now()), anime, key }
     : undefined;
+};
 
 export const parseCharacter = (key: string, value: unknown): FavoriteCharacter | undefined =>
   isRecord(value) &&

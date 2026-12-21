@@ -19,7 +19,7 @@ import {
   uploadLocalList,
   replaceWithAccountList,
 } from "@/lib/sync";
-import type { ConnectResult, PullSummary } from "@/lib/sync";
+import type { ConnectResult, ListCounts, PullSummary } from "@/lib/sync";
 import { colors, radius, spacing } from "@/lib/theme";
 import { useNow } from "@/lib/use-now";
 
@@ -106,7 +106,7 @@ const UNDO_HINT =
   "This phone's list is kept for a day: to get it back, disconnect your accounts and use Undo in Settings → Backup.";
 
 /** Upload the phone's list, or use the account's? Nothing syncs until one is chosen. */
-const askListChoice = (tracker: TrackerId, counts?: { localShows: number; accountShows: number; toUpload: number }) => {
+const askListChoice = (tracker: TrackerId, counts?: ListCounts) => {
   const label = TRACKER_LABELS[tracker];
   const intro =
     counts === undefined
@@ -165,7 +165,7 @@ const afterConnect = (tracker: TrackerId, result: ConnectResult) => {
   if (result.kind === "synced") {
     Alert.alert(`${label} connected`, describeSummary(result.summary, label));
   } else if (result.kind === "choose") {
-    askListChoice(tracker, result);
+    askListChoice(tracker, result.counts);
   } else if (result.kind === "reconnected") {
     Alert.alert(`${label} reconnected`, "Waiting changes are being sent.");
   } else if (result.kind === "copy") {

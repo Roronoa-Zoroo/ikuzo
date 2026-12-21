@@ -270,11 +270,6 @@ const readSnapshot = async (): Promise<{ at: number; text: string } | undefined>
   return undefined;
 };
 
-/**
- * Restores a backup. The current library is saved first, so `undoRestore` can bring it back
- * (for a day). Nothing is sent to AniList or MyAnimeList from here: the next sync compares as
- * usual and the newest copy of each show wins. Deletions are never sent.
- */
 /** Keeps the library as it is now, so the next big change (restore, switching accounts) can be undone for a day. */
 export const saveUndoSnapshot = async (): Promise<Backup> => {
   const current = createBackup();
@@ -283,6 +278,11 @@ export const saveUndoSnapshot = async (): Promise<Backup> => {
   return current;
 };
 
+/**
+ * Restores a backup. The current library is saved first, so `undoRestore` can bring it back
+ * (for a day). Nothing is sent to AniList or MyAnimeList: Settings only offers this without
+ * connected accounts, because a connected account owns the list.
+ */
 export const restoreBackup = async (backup: ParsedBackup, mode: RestoreMode): Promise<void> => {
   const current = await saveUndoSnapshot();
   try {
