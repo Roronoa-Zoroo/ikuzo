@@ -7,6 +7,8 @@ const DAYS_PER_WEEK = 7;
 const MS_PER_HOUR = MS_PER_MINUTE * MINUTES_PER_HOUR;
 const MS_PER_DAY = MS_PER_HOUR * HOURS_PER_DAY;
 const MS_PER_WEEK = MS_PER_DAY * DAYS_PER_WEEK;
+/** A premiere date with its day known, not just "2027" or "2027-04". */
+const FULL_DATE = /^\d{4}-\d{2}-\d{2}$/u;
 const TIME_PATTERN = /^(?<hours>\d{1,2}):(?<minutes>\d{2})$/u;
 
 /** Offset in minutes of `timeZone` from UTC at `date` (e.g. Asia/Tokyo → 540). */
@@ -23,7 +25,8 @@ const timeZoneOffset = (timeZone: string, date: Date): number => {
   const value = (type: Intl.DateTimeFormatPartTypes): number =>
     Number(parts.find((part) => part.type === type)?.value ?? 0);
   const asUtc = Date.UTC(value("year"), value("month") - 1, value("day"), value("hour"), value("minute"));
-  return Math.round((asUtc - date.getTime()) / MS_PER_MINUTE);
+  // Both in whole minutes: with the seconds left in, the second half of a minute came out one minute short.
+  return asUtc / MS_PER_MINUTE - Math.floor(date.getTime() / MS_PER_MINUTE);
 };
 
 /** The next time a weekly broadcast slot happens after `from`, as epoch milliseconds. */
@@ -52,6 +55,23 @@ export const nextBroadcast = (broadcast: Broadcast, from = Date.now()): number |
 };
 
 /**
+ * The first slot to count from: now, or the premiere when that is still to come. undefined when a
+ * show has not started and its premiere day is not known, so there is nothing to count down to.
+ */
+const countFrom = (anime: AnimeSummary, broadcast: Broadcast, now: number): number | undefined => {
+  const premiere = anime.airedFrom === undefined ? Number.NaN : Date.parse(anime.airedFrom);
+  if (Number.isNaN(premiere)) {
+    return anime.status === "upcoming" ? undefined : now;
+  }
+  // The date is a day in the broadcaster's timezone; nextBroadcast looks strictly after a time.
+  const firstMoment = premiere - timeZoneOffset(broadcast.timezone, new Date(premiere)) * MS_PER_MINUTE - 1;
+  if (firstMoment <= now) {
+    return now;
+  }
+  return FULL_DATE.test(anime.airedFrom ?? "") ? firstMoment : undefined;
+};
+
+/**
  * Best guess at the next episode: exact data (AniList) when present, otherwise
  * derived from the weekly broadcast slot and the premiere date (MyAnimeList).
  */
@@ -65,7 +85,8 @@ export const estimateNextEpisode = (anime: AnimeSummary, now = Date.now()): Next
   if (anime.broadcast === undefined) {
     return undefined;
   }
-  const airingAt = nextBroadcast(anime.broadcast, now);
+  const from = countFrom(anime, anime.broadcast, now);
+  const airingAt = from === undefined ? undefined : nextBroadcast(anime.broadcast, from);
   if (airingAt === undefined) {
     return undefined;
   }

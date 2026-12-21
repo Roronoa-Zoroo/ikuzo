@@ -701,7 +701,8 @@ export const createAniListProvider = (): AniListClient => {
           `query ($page: Int, $from: Int, $to: Int) { Page(page: $page, perPage: 50) { pageInfo { hasNextPage }
             airingSchedules(airingAt_greater: $from, airingAt_lesser: $to, sort: TIME) {
               episode airingAt media { ${SUMMARY_FIELDS} } } } }`,
-          { from, page: pageNumber, to: from + SECONDS_PER_DAY }
+          // airingAt_greater leaves out the time itself: one second earlier keeps shows airing at midnight.
+          { from: from - 1, page: pageNumber, to: from + SECONDS_PER_DAY }
         );
         for (const entry of data.Page.airingSchedules) {
           if (entry.media.isAdult !== true) {

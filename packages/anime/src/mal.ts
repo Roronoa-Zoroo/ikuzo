@@ -1,4 +1,5 @@
 import type { AniListClient } from "./anilist";
+import { HttpError } from "./errors";
 import { createRateLimiter, fetchWithRetry, readJson } from "./http";
 import { completeIds } from "./ids";
 import { malNodeToSummary } from "./mal-account";
@@ -132,14 +133,27 @@ const STATUS_LABELS: [string, string][] = [
 const JIKAN_COOLDOWN_MS = 5 * 60 * 1000;
 let jikanDownUntil = 0;
 
+const HTTP_CLIENT_ERROR = 400;
+const HTTP_SERVER_ERROR = 500;
+const HTTP_TOO_MANY_REQUESTS = 429;
+
+/** Jikan answered, but has nothing for this one show (404): it still works for the others. */
+const isAnswer = (error: unknown): boolean =>
+  error instanceof HttpError &&
+  error.status >= HTTP_CLIENT_ERROR &&
+  error.status < HTTP_SERVER_ERROR &&
+  error.status !== HTTP_TOO_MANY_REQUESTS;
+
 const viaJikan = async <T>(primary: () => Promise<T>, fallback: () => Promise<T>): Promise<T> => {
   if (Date.now() < jikanDownUntil) {
     return await fallback();
   }
   try {
     return await primary();
-  } catch {
-    jikanDownUntil = Date.now() + JIKAN_COOLDOWN_MS;
+  } catch (error) {
+    if (!isAnswer(error)) {
+      jikanDownUntil = Date.now() + JIKAN_COOLDOWN_MS;
+    }
     return await fallback();
   }
 };

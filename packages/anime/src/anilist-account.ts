@@ -85,10 +85,15 @@ export const createAniListAccount = (accessToken?: string): TrackerAccount => {
     async list(userName) {
       const variables = userName === undefined ? { userId: await viewerId() } : { userName };
       const data = await request<ListCollection>(LIST_QUERY, variables);
+      if (data.MediaListCollection === null) {
+        // An empty list comes back as no lists. null is a failed request, and treating it as an
+        // empty list would make a sync remove every show.
+        throw new Error("AniList did not send your list");
+      }
       const seen = new Set<number>();
       const entries: RemoteEntry[] = [];
       // Custom lists repeat entries from the status lists, so only status lists count.
-      for (const list of data.MediaListCollection?.lists ?? []) {
+      for (const list of data.MediaListCollection.lists) {
         if (list.isCustomList) {
           continue;
         }
