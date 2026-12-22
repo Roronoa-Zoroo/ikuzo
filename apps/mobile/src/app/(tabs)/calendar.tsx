@@ -90,6 +90,7 @@ const MyShows = () => {
   const items = airing.data.filter((item) => !hideUpcoming || item.entry.anime.status === "airing");
   return (
     <RowList
+      inPager
       data={items}
       keyExtractor={(item) => item.entry.key}
       empty={
@@ -150,6 +151,7 @@ const DaySchedule = ({ day }: { day: number }) => {
   }
   return (
     <RowList
+      inPager
       data={rows}
       keyExtractor={(row) => animeKey(row.anime)}
       empty={<EmptyState icon="moon-outline" title="Nothing scheduled" />}

@@ -5,13 +5,13 @@ Ikuzo's animations are based on the original anYme app. Where anYme's timing mad
 | Interaction | anYme source | Ikuzo |
 | --- | --- | --- |
 | Switching bottom tabs | `xfade_in`/`xfade_out`, 400 ms alpha | Tabs cross-fade over 180 ms |
-| Top tabs (lists, days, anime page) | `ViewPager` + `TabLayout`, indicator 250–300 ms | Swipeable pages; the underline follows the finger, moved on the UI thread. On the anime page the old tab slides out as the new one slides in (250 ms), continuing from where the finger let go; flicking back before letting go cancels the swipe |
+| Top tabs (lists, days, anime page) | `ViewPager` + `TabLayout`, indicator 250–300 ms | Swipeable pages, the same everywhere (`lib/use-tab-swipe.ts`). Pages and underline follow the finger, then settle with a spring that starts at the finger's speed. A flick or a fifth of the screen is enough; flicking back cancels. A tapped tab slides in over 250 ms |
 | Anime page header | `CollapsingToolbarLayout`, parallax image, gradient scrim, `exitUntilCollapsed` | Banner scrolls at half speed and fades, title bar fades in |
 | Bars sliding in | `slide_in_from_*`, 700 ms, overshoot (tension 0.8) | Same curve, `Easing.out(Easing.back(0.8))`: 300 ms for the update sheet, 320 ms for the confirmation bar. A new message takes over a bar that is already showing instead of sliding it in again |
 | Bars sliding out | `slide_out_to_bottom`, 500 ms, anticipate (tension 0.8) | Same curve, `Easing.back(0.8)`: 200 ms for the sheet, 240 ms for the bar |
 | Side menu and options | `MaterialDrawer` (DrawerLayout slide + scrim) | Slides in from the side over 250 ms and out over 180 ms; the scrim fades with it |
 | Lists | `RecyclerView` default item animator: 120 ms fades, 250 ms moves | No row animation: rows are recycled, so a mount animation would replay while scrolling |
-| Cards and buttons | Material ripple, card press 120 ms | Native ripple plus a slight press scale. Cards wait 60 ms, as Android does, so they stay still when a finger starts a scroll |
+| Cards and buttons | Material ripple, card press 120 ms | Native ripple plus a slight press scale. |
 | Full-screen poster |  | Pinch or double-tap to zoom; the picture eases back (250 ms) if it is dragged past its own edge |
 | Favourite heart | `MaterialFavoriteButton`, 300 ms bounce | 300 ms bounce |
 | Speed dial items | 150 ms in / 200 ms out, scale 0.5 to 1, rise 30 % | Not used yet |
@@ -21,6 +21,8 @@ The tokens live in `apps/mobile/src/lib/motion.ts`. Every animation is skipped w
 ## Keeping it smooth
 
 - Animations and gestures run on the UI thread, so they keep moving while JavaScript loads data.
-- Whatever is heavy waits for the movement to finish: a show's carousels wait for the page to slide in, and a long episode list draws one screenful first and the rest after its tab has arrived.
+- Whatever is heavy waits for the movement to finish: a show's carousels wait for the page to slide in, and a long episode list draws one screenful first and the rest after its tab has arrived. The tabs beside the shown one are drawn in advance, so a swipe never waits for the next page.
+- Whether a drag is a swipe or a scroll is decided by its angle alone. Thumbs move in arcs: with a fixed distance to cross, tilted and quick swipes get lost.
+- `.github/scripts/android-swipes.py` counts how many tilted, short, quick and repeated swipes change the tab, on Home and on a show's page. The build fails when they get lost.
 - `.github/scripts/android-motion.sh` plays the animations on the CI emulator, writes how long each frame took (`motion.txt`) and records the screen (`motion.mp4`). Both are in the build's `smoke-test` artifact. The emulator has no real graphics chip, so compare the numbers between builds, not with a phone.
 - Rows that scroll sideways inside a show's page are Gesture Handler lists. With React Native's own list, a quick flick on a row changes tabs instead.

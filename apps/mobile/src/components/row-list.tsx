@@ -2,6 +2,8 @@ import { FlashList } from "@shopify/flash-list";
 import type { FlashListProps, FlashListRef } from "@shopify/flash-list";
 import type { ReactElement, Ref } from "react";
 import { RefreshControl, StyleSheet, View } from "react-native";
+import type { ScrollViewProps } from "react-native";
+import { ScrollView, RefreshControl as SwipeableRefreshControl } from "react-native-gesture-handler";
 
 import { colors } from "@/lib/theme";
 
@@ -24,30 +26,39 @@ const NO_SCROLL_ANCHORING = { disabled: true } as const;
 interface RowListProps<T> extends Omit<FlashListProps<T>, "ListEmptyComponent"> {
   empty?: ReactElement;
   ref?: Ref<FlashListRef<T>>;
+  /** The list is a page of PagerTabs: a swipe may start on it while it still glides. */
+  inPager?: boolean;
 }
+
+/** Known to Gesture Handler, a scroll view can be interrupted by the swipe between pages. */
+const SwipeableScrollView = (props: ScrollViewProps) => <ScrollView disallowInterruption={false} {...props} />;
 
 /**
  * The scrolling list for anime rows. FlashList recycles rows instead of creating new ones as you
  * scroll, which keeps lists of a thousand shows smooth.
  */
-export const RowList = <T,>({ empty, onRefresh, refreshing, ...props }: RowListProps<T>) => (
-  <FlashList
-    contentContainerStyle={styles.list}
-    ItemSeparatorComponent={Separator}
-    ListEmptyComponent={empty === undefined ? undefined : <View style={styles.empty}>{empty}</View>}
-    maintainVisibleContentPosition={NO_SCROLL_ANCHORING}
-    // Pull to refresh in the app's colours; FlashList's own would be Android's white disc.
-    refreshControl={
-      typeof onRefresh === "function" ? (
-        <RefreshControl
-          colors={[colors.accent]}
-          onRefresh={onRefresh}
-          progressBackgroundColor={colors.card}
-          refreshing={refreshing === true}
-          tintColor={colors.accent}
-        />
-      ) : undefined
-    }
-    {...props}
-  />
-);
+export const RowList = <T,>({ empty, onRefresh, refreshing, inPager = false, ...props }: RowListProps<T>) => {
+  const Refresh = inPager ? SwipeableRefreshControl : RefreshControl;
+  return (
+    <FlashList
+      contentContainerStyle={styles.list}
+      ItemSeparatorComponent={Separator}
+      ListEmptyComponent={empty === undefined ? undefined : <View style={styles.empty}>{empty}</View>}
+      maintainVisibleContentPosition={NO_SCROLL_ANCHORING}
+      // Pull to refresh in the app's colours; FlashList's own would be Android's white disc.
+      refreshControl={
+        typeof onRefresh === "function" ? (
+          <Refresh
+            colors={[colors.accent]}
+            onRefresh={onRefresh}
+            progressBackgroundColor={colors.card}
+            refreshing={refreshing === true}
+            tintColor={colors.accent}
+          />
+        ) : undefined
+      }
+      renderScrollComponent={inPager ? SwipeableScrollView : undefined}
+      {...props}
+    />
+  );
+};

@@ -113,6 +113,7 @@ const StatusList = ({ status, entries, refreshing, onRefresh, onMore }: StatusLi
         title={`Nothing in ${WATCH_STATUS_LABELS[status]}`}
       />
     }
+    inPager
     keyExtractor={(entry) => entry.key}
     onRefresh={onRefresh}
     refreshing={refreshing}

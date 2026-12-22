@@ -1,6 +1,8 @@
 import type { AnimeDetail } from "@ikuzo/anime/types";
-import { useState } from "react";
-import { StyleSheet, TextInput, View } from "react-native";
+import { useRef, useState } from "react";
+import type { ComponentRef } from "react";
+import { Pressable, StyleSheet, TextInput, View } from "react-native";
+import type { StyleProp, TextInputProps, ViewStyle } from "react-native";
 
 import { MaterialIcon } from "@/components/material-icon";
 import { Section } from "@/components/section";
@@ -12,7 +14,7 @@ import type { LibraryEntry } from "@/lib/store";
 import { colors, fontSize, radius, spacing, fontFamily } from "@/lib/theme";
 
 const styles = StyleSheet.create({
-  episode: { textAlign: "center", width: 64 },
+  episode: { flexGrow: 1, textAlign: "center", width: 64 },
   form: { flexDirection: "row", gap: spacing.sm },
   input: {
     backgroundColor: colors.surface,
@@ -32,8 +34,40 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.sm,
   },
   tab: { gap: spacing.md, paddingVertical: spacing.md },
-  text: { flex: 1, minHeight: 80, textAlignVertical: "top" },
+  text: { flexGrow: 1, minHeight: 80, textAlignVertical: "top" },
+  textField: { flex: 1 },
 });
+
+/**
+ * A text field that only takes touches while you type in it. Android's text field claims a finger as
+ * soon as it lands, so a swipe to the next tab could not start on it.
+ */
+const Field = ({ style, wrapper, ...props }: TextInputProps & { wrapper?: StyleProp<ViewStyle> }) => {
+  const input = useRef<ComponentRef<typeof TextInput>>(null);
+  const [typing, setTyping] = useState(false);
+  return (
+    <Pressable
+      accessible={false}
+      onPress={() => {
+        input.current?.focus();
+      }}
+      style={wrapper}
+    >
+      <TextInput
+        {...props}
+        onBlur={() => {
+          setTyping(false);
+        }}
+        onFocus={() => {
+          setTyping(true);
+        }}
+        pointerEvents={typing ? "auto" : "none"}
+        ref={input}
+        style={[styles.input, style]}
+      />
+    </Pressable>
+  );
+};
 
 /** Personal notes, optionally tied to an episode. */
 export const NotesTab = ({ anime, entry }: { anime: AnimeDetail; entry: LibraryEntry | undefined }) => {
@@ -55,7 +89,7 @@ export const NotesTab = ({ anime, entry }: { anime: AnimeDetail; entry: LibraryE
     <View style={styles.tab}>
       <Section title="New note">
         <View style={styles.form}>
-          <TextInput
+          <Field
             accessibilityLabel="Episode number"
             inputMode="numeric"
             onChangeText={(value) => {
@@ -63,16 +97,17 @@ export const NotesTab = ({ anime, entry }: { anime: AnimeDetail; entry: LibraryE
             }}
             placeholder="Ep"
             placeholderTextColor={colors.textSubtle}
-            style={[styles.input, styles.episode]}
+            style={styles.episode}
             value={episode}
           />
-          <TextInput
+          <Field
             accessibilityLabel="Note"
             multiline
             onChangeText={setText}
             placeholder="What did you think of this episode?"
             placeholderTextColor={colors.textSubtle}
-            style={[styles.input, styles.text]}
+            style={styles.text}
+            wrapper={styles.textField}
             value={text}
           />
         </View>

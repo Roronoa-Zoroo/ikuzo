@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { Platform, useWindowDimensions } from "react-native";
 import { GestureStateManager, State, usePanGesture } from "react-native-gesture-handler";
 import type { PanGesture } from "react-native-gesture-handler";
@@ -20,10 +21,12 @@ const EDGE_RESISTANCE = 0.15;
 
 interface TabSwipeOptions {
   count: number;
+  /** The tab shown first. */
+  initial?: number;
   /** A swipe is on its way to this tab. */
   onSelect: (index: number) => void;
   /** A finger started to drag the pages: the tabs beside this one are about to show. */
-  onGrab: () => void;
+  onGrab: (index: number) => void;
 }
 
 export interface TabSwipe {
@@ -44,11 +47,11 @@ export interface TabSwipe {
  * runs on the UI thread: the pages follow the finger, carry on at its speed when it lets go, and can
  * be caught or thrown on before they have come to rest. React only hears which tab was chosen.
  */
-export const useTabSwipe = ({ count, onSelect, onGrab }: TabSwipeOptions): TabSwipe => {
+export const useTabSwipe = ({ count, initial = 0, onSelect, onGrab }: TabSwipeOptions): TabSwipe => {
   const { width } = useWindowDimensions();
-  const position = useSharedValue(0);
-  const shown = useSharedValue(0);
-  const departure = useSharedValue({ from: 0 });
+  const position = useSharedValue(initial);
+  const shown = useSharedValue(initial);
+  const departure = useSharedValue({ from: initial });
   const grabbedAt = useSharedValue(0);
   const touchX = useSharedValue(0);
   const touchY = useSharedValue(0);
@@ -62,7 +65,7 @@ export const useTabSwipe = ({ count, onSelect, onGrab }: TabSwipeOptions): TabSw
       cancelAnimation(position);
       grabbedAt.set(position.value);
       departure.set({ from: shown.value });
-      scheduleOnRN(onGrab);
+      scheduleOnRN(onGrab, shown.value);
     },
     onDeactivate: (event) => {
       "worklet";
@@ -132,4 +135,29 @@ export const useTabSwipe = ({ count, onSelect, onGrab }: TabSwipeOptions): TabSw
   };
 
   return { departure, gesture, goTo, position, shown, width };
+};
+
+/** The tabs beside a new one are drawn once it has come to rest, so they do not slow it down. */
+const NEIGHBOURS_AFTER_MS = 400;
+
+/**
+ * Which tabs are drawn: the one shown, those beside it, and every one seen before. A swipe then
+ * always finds the next tab ready, instead of building it under the finger.
+ */
+export const useDrawnTabs = (index: number, ready = true) => {
+  const [drawn, setDrawn] = useState<ReadonlySet<number>>(() => new Set([index]));
+  const draw = (wanted: number[]) => {
+    setDrawn((current) => (wanted.every((tab) => current.has(tab)) ? current : new Set([...current, ...wanted])));
+  };
+  useEffect(() => {
+    const timer = ready
+      ? setTimeout(() => {
+          setDrawn((current) => new Set([...current, index - 1, index, index + 1]));
+        }, NEIGHBOURS_AFTER_MS)
+      : undefined;
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [index, ready]);
+  return { draw, drawn };
 };

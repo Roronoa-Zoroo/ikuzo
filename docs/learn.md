@@ -28,13 +28,13 @@ Everything that is not a screen lives outside `src/app`, in `src/components` and
 
 ### Different code per platform
 
-A file named `kv.web.ts` replaces `kv.ts` in the web build. The app uses this for storage (`kv`, `persistence`, `secrets`) and for the swipeable tabs (`pager-tabs`), so screens never check which platform they are on.
+A file named `kv.web.ts` replaces `kv.ts` in the web build. The app uses this for storage (`kv`, `persistence`, `secrets`), so screens never check which platform they are on.
 
 ### Keeping the screen smooth
 
 The app has two threads that matter. JavaScript runs your components; the UI thread draws and handles touches. Animation stutters when JavaScript is busy, unless the animation runs on the UI thread.
 
-- **Animations use Reanimated** (`useSharedValue`, `useAnimatedStyle`, `withTiming`). They run on the UI thread. See `components/touchable.tsx` for the smallest example and `app/anime/[source]/[id].tsx` for the collapsing header. Timings are in `lib/motion.ts`, and [motion.md](motion.md) lists every animation. Gestures run there too: swiping between a show's tabs uses Gesture Handler's `usePanGesture`, whose callbacks are worklets.
+- **Animations use Reanimated** (`useSharedValue`, `useAnimatedStyle`, `withTiming`). They run on the UI thread. See `components/touchable.tsx` for the smallest example and `app/anime/[source]/[id].tsx` for the collapsing header. Timings are in `lib/motion.ts`, and [motion.md](motion.md) lists every animation. Gestures run there too: swiping between tabs (`lib/use-tab-swipe.ts`) uses Gesture Handler's `usePanGesture`, whose callbacks are worklets.
 - **Long lists use FlashList** (`components/row-list.tsx`). It reuses a screenful of rows instead of creating one per item. Because rows are reused, a row must not animate when it mounts and must reset anything it remembers about the previous item (`components/progress-bar.tsx`).
 - **Screens you cannot see are paused.** `activityEnabled` on the stack and the tabs (`_layout.tsx` files) wraps each screen in React's `<Activity>`. A hidden screen stays drawn (so going back never flashes) but its effects and updates stop: Calendar's countdowns do not tick while you are on Home. Tabs pause as soon as you leave them; a stack screen pauses once two screens cover it, so the one right underneath is ready for the back animation. (Older guides use `freezeOnBlur`; Expo Router 58 ignores it.)
 - **Preload what comes next, cheaply.** Three kinds, each free of wasted network requests:

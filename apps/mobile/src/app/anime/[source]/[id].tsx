@@ -4,7 +4,7 @@ import { SOURCE_LABELS } from "@ikuzo/anime/types";
 import * as Clipboard from "expo-clipboard";
 import { Image } from "expo-image";
 import { router, useLocalSearchParams } from "expo-router";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import type { ReactNode } from "react";
 import { Alert, Share, StyleSheet, useWindowDimensions, View } from "react-native";
 import { GestureDetector } from "react-native-gesture-handler";
@@ -38,7 +38,7 @@ import { displayTitle, library, useEntry, useIsBookmarked, useIsFavoriteShow, us
 import type { LibraryEntry } from "@/lib/store";
 import { colors, fontSize, radius, spacing, fontFamily } from "@/lib/theme";
 import { useAfterTransition } from "@/lib/use-after-transition";
-import { useTabSwipe } from "@/lib/use-tab-swipe";
+import { useDrawnTabs, useTabSwipe } from "@/lib/use-tab-swipe";
 
 type DetailTab = "main" | "episodes" | "notes" | "reviews" | "stats" | "songs";
 
@@ -62,8 +62,6 @@ const POSTER_OVERHANG = 30;
 const BAR_HEIGHT = 56;
 /** Where the poster stands from the left edge. */
 const POSTER_LEFT = 15;
-/** The tabs beside a new one are drawn once it has come to rest, so they do not slow it down. */
-const NEIGHBOURS_AFTER_MS = 400;
 
 /** The banner moves at half the scroll speed, like CollapsingToolbarLayout's parallax mode. */
 const PARALLAX = 0.5;
@@ -85,7 +83,7 @@ const styles = StyleSheet.create({
   },
   optionsButton: { borderRadius: radius.sm, padding: spacing.sm },
   page: { paddingBottom: spacing.xl },
-  pages: { flex: 1 },
+  pages: { flex: 1, overflow: "hidden" },
   poster: { backgroundColor: colors.surface, borderRadius: 4, height: POSTER_HEIGHT, width: POSTER_WIDTH },
   posterButton: {
     borderRadius: 4,
@@ -194,28 +192,6 @@ const useOptions = (anime: AnimeDetail, title: string, { entry, bookmarked }: Sh
   return items;
 };
 
-/**
- * Which tabs are drawn: the one shown, those beside it, and every one seen before. A swipe then
- * always finds the next tab ready, instead of building it under the finger.
- */
-const useDrawnTabs = (index: number, ready: boolean) => {
-  const [drawn, setDrawn] = useState<ReadonlySet<number>>(() => new Set([index]));
-  const draw = (wanted: number[]) => {
-    setDrawn((current) => (wanted.every((tab) => current.has(tab)) ? current : new Set([...current, ...wanted])));
-  };
-  useEffect(() => {
-    const timer = ready
-      ? setTimeout(() => {
-          setDrawn((current) => new Set([...current, index - 1, index, index + 1]));
-        }, NEIGHBOURS_AFTER_MS)
-      : undefined;
-    return () => {
-      clearTimeout(timer);
-    };
-  }, [index, ready]);
-  return { draw, drawn };
-};
-
 const Detail = ({ anime, partial }: { anime: AnimeDetail; partial: boolean }) => {
   const insets = useSafeAreaInsets();
   const window = useWindowDimensions();
@@ -244,8 +220,8 @@ const Detail = ({ anime, partial }: { anime: AnimeDetail; partial: boolean }) =>
   };
   const swipe = useTabSwipe({
     count: TABS.length,
-    onGrab: () => {
-      draw([tabIndex - 1, tabIndex + 1]);
+    onGrab: (index) => {
+      draw([index - 1, index + 1]);
     },
     onSelect: select,
   });
