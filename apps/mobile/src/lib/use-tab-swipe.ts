@@ -1,0 +1,135 @@
+import { Platform, useWindowDimensions } from "react-native";
+import { GestureStateManager, State, usePanGesture } from "react-native-gesture-handler";
+import type { PanGesture } from "react-native-gesture-handler";
+import { cancelAnimation, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
+import type { SharedValue } from "react-native-reanimated";
+import { scheduleOnRN } from "react-native-worklets";
+
+import { duration, easing, PAGE_SPRING } from "@/lib/motion";
+
+/** How far a finger moves before the direction it moves in is taken seriously (Android's touch slop). */
+const SLOP = 8;
+/** A page let go of at this speed (dp per second) goes where it was thrown. */
+const FLICK_SPEED = 250;
+/** A page dragged this much of the screen aside, then let go of, moves on. */
+const DRAG_SHARE = 0.2;
+/** The same for a page caught while it was still moving: to whichever tab is nearer. */
+const CAUGHT_SHARE = 0.5;
+/** Past the first or last tab the page only gives a little. */
+const EDGE_RESISTANCE = 0.15;
+
+interface TabSwipeOptions {
+  count: number;
+  /** A swipe is on its way to this tab. */
+  onSelect: (index: number) => void;
+  /** A finger started to drag the pages: the tabs beside this one are about to show. */
+  onGrab: () => void;
+}
+
+export interface TabSwipe {
+  gesture: PanGesture;
+  /** Which tab is on screen, in fractions while the pages move: 1.5 is halfway from tab 1 to 2. */
+  position: SharedValue<number>;
+  /** The tab that is shown, or that the pages are moving to. */
+  shown: SharedValue<number>;
+  /** Changes each time the pages start to move, and names the tab they move away from. */
+  departure: SharedValue<{ from: number }>;
+  /** Width of a page. */
+  width: number;
+  goTo: (index: number) => void;
+}
+
+/**
+ * Swiping between tabs that are laid out side by side. Everything from the finger to the last frame
+ * runs on the UI thread: the pages follow the finger, carry on at its speed when it lets go, and can
+ * be caught or thrown on before they have come to rest. React only hears which tab was chosen.
+ */
+export const useTabSwipe = ({ count, onSelect, onGrab }: TabSwipeOptions): TabSwipe => {
+  const { width } = useWindowDimensions();
+  const position = useSharedValue(0);
+  const shown = useSharedValue(0);
+  const departure = useSharedValue({ from: 0 });
+  const grabbedAt = useSharedValue(0);
+  const touchX = useSharedValue(0);
+  const touchY = useSharedValue(0);
+
+  const gesture = usePanGesture({
+    // In the browser preview the gesture would block scrolling (it resets touch-action to none).
+    enabled: Platform.OS !== "web",
+    manualActivation: true,
+    onActivate: () => {
+      "worklet";
+      cancelAnimation(position);
+      grabbedAt.set(position.value);
+      departure.set({ from: shown.value });
+      scheduleOnRN(onGrab);
+    },
+    onDeactivate: (event) => {
+      "worklet";
+      const from = shown.value;
+      const thrown = event.velocityX < 0 ? 1 : -1;
+      let target = from;
+      if (event.canceled) {
+        target = from;
+      } else if (Math.abs(event.velocityX) > FLICK_SPEED) {
+        // Dragged one way and flicked back is a change of mind: stay.
+        target = (position.value - grabbedAt.value) * thrown >= 0 ? from + thrown : from;
+      } else {
+        const aside = position.value - from;
+        const share = Math.abs(grabbedAt.value - from) < 0.01 ? DRAG_SHARE : CAUGHT_SHARE;
+        target = Math.abs(aside) > share ? from + Math.sign(aside) : from;
+      }
+      target = Math.max(0, Math.min(count - 1, target));
+      shown.set(target);
+      position.set(withSpring(target, { ...PAGE_SPRING, velocity: -event.velocityX / width }));
+      if (target !== from) {
+        scheduleOnRN(onSelect, target);
+      }
+    },
+    onTouchesDown: (event) => {
+      "worklet";
+      const [touch] = event.allTouches;
+      if (event.numberOfTouches === 1 && touch !== undefined) {
+        touchX.set(touch.absoluteX);
+        touchY.set(touch.absoluteY);
+      }
+    },
+    // Only the angle decides whether a drag is a swipe or a scroll. A fixed distance either way does
+    // not work: thumbs move in arcs, and a quick flick covers any distance in its first event.
+    onTouchesMove: (event) => {
+      "worklet";
+      const [touch] = event.allTouches;
+      if (event.state === State.ACTIVE || touch === undefined) {
+        return;
+      }
+      const across = Math.abs(touch.absoluteX - touchX.value);
+      const along = Math.abs(touch.absoluteY - touchY.value);
+      if (event.numberOfTouches > 1 || (along > SLOP && along >= across)) {
+        GestureStateManager.fail(event.handlerTag);
+      } else if (across > SLOP) {
+        GestureStateManager.activate(event.handlerTag);
+      }
+    },
+    onUpdate: (event) => {
+      "worklet";
+      const next = grabbedAt.value - event.translationX / width;
+      const last = count - 1;
+      if (next < 0) {
+        position.set(next * EDGE_RESISTANCE);
+      } else if (next > last) {
+        position.set(last + (next - last) * EDGE_RESISTANCE);
+      } else {
+        // One tab per swipe, like any pager.
+        position.set(Math.max(shown.value - 1, Math.min(shown.value + 1, next)));
+      }
+    },
+  });
+
+  const goTo = (index: number) => {
+    departure.set({ from: shown.get() });
+    shown.set(index);
+    position.set(withTiming(index, { duration: duration.itemMove, easing: easing.standard }));
+  };
+
+  return { departure, gesture, goTo, position, shown, width };
+};

@@ -47,8 +47,7 @@ export const easing = {
 export const PRESSED_SCALE = 0.97;
 
 /**
- * How long a finger rests on a card before the card reacts. Every scroll starts with a finger on
- * some card: Android waits too (its "tap timeout"), so cards do not shrink and ripple while you
- * scroll. A quick tap still shows the whole press, on release.
+ * Pages settling after a swipe. A spring, not a timed curve: it starts at the speed the finger had,
+ * so the page never pauses when it is let go of. Critically damped, so it does not bounce.
  */
-export const PRESS_DELAY_MS = 60;
+export const PAGE_SPRING = { damping: 45, mass: 1, overshootClamping: true, stiffness: 500 } as const;
