@@ -5,7 +5,6 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { confirmRemove } from "@/lib/episodes";
 import { displayTitle, library, useEntry, useSettings, WATCH_STATUS_LABELS, WATCH_STATUSES } from "@/lib/store";
-import type { WatchStatus } from "@/lib/store";
 import { colors, fontSize, radius, spacing, fontFamily } from "@/lib/theme";
 
 import { MaterialIcon } from "./material-icon";
@@ -71,15 +70,21 @@ const Chip = ({ label, active, onPress }: { label: string; active: boolean; onPr
 );
 
 const Form = ({ anime, onClose }: Omit<UpdateSheetProps, "visible">) => {
-  const entry = useEntry(anime);
+  const current = useEntry(anime);
   const language = useSettings().titleLanguage;
-  const [status, setStatus] = useState<WatchStatus>(entry?.status ?? "planned");
-  const [progress, setProgress] = useState(entry?.progress ?? 0);
-  const [score, setScore] = useState(entry?.score ?? 0);
+  // `entry` is the show as it was when the sheet opened: saving a new show or removing one must
+  // not change the heading and buttons while the sheet slides out.
+  const [form, setForm] = useState({
+    entry: current,
+    progress: current?.progress ?? 0,
+    score: current?.score ?? 0,
+    status: current?.status ?? "planned",
+  });
+  const { entry, progress, score, status } = form;
   const max = anime.episodes ?? Number.POSITIVE_INFINITY;
 
   const changeProgress = (value: number) => {
-    setProgress(Math.max(0, Math.min(max, value)));
+    setForm({ ...form, progress: Math.max(0, Math.min(max, value)) });
   };
 
   return (
@@ -94,10 +99,12 @@ const Form = ({ anime, onClose }: Omit<UpdateSheetProps, "visible">) => {
             key={value}
             label={WATCH_STATUS_LABELS[value]}
             onPress={() => {
-              setStatus(value);
-              if (value === "completed" && anime.episodes !== null) {
-                setProgress(anime.episodes);
-              }
+              // Completed means every episode was watched, when their number is known.
+              setForm({
+                ...form,
+                progress: value === "completed" ? (anime.episodes ?? progress) : progress,
+                status: value,
+              });
             }}
           />
         ))}
@@ -143,7 +150,7 @@ const Form = ({ anime, onClose }: Omit<UpdateSheetProps, "visible">) => {
             key={value}
             label={value === 0 ? "-" : String(value)}
             onPress={() => {
-              setScore(value);
+              setForm({ ...form, score: value });
             }}
           />
         ))}
