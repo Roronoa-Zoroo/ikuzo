@@ -172,7 +172,9 @@ jobs:
           arch: x86_64
           target: google_apis
           disable-animations: true
-          script: bash .github/scripts/android-smoke.sh apk io.github.roronoazoroo.ikuzo smoke
+          script: |
+            bash .github/scripts/android-smoke.sh apk io.github.roronoazoroo.ikuzo smoke
+            bash .github/scripts/android-motion.sh io.github.roronoazoroo.ikuzo smoke
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
