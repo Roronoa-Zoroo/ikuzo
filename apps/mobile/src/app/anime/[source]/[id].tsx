@@ -4,12 +4,9 @@ import { SOURCE_LABELS } from "@ikuzo/anime/types";
 import * as Clipboard from "expo-clipboard";
 import { Image } from "expo-image";
 import { router, useLocalSearchParams, useNavigation } from "expo-router";
-import type { NativeStackNavigationProp } from "expo-router/native-stack";
-import { useRoute } from "expo-router/react-navigation";
-import type { ParamListBase } from "expo-router/react-navigation";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ComponentRef, ReactNode } from "react";
-import { Alert, Share, StyleSheet, useWindowDimensions, View } from "react-native";
+import { Alert, BackHandler, Platform, Share, StyleSheet, useWindowDimensions, View } from "react-native";
 import type { Text } from "react-native";
 import { GestureDetector } from "react-native-gesture-handler";
 import Animated, {
@@ -226,8 +223,9 @@ const Detail = ({ anime, partial }: { anime: AnimeDetail; partial: boolean }) =>
   const bookmarked = useIsBookmarked(anime);
   const options = useOptions(anime, title, { bookmarked, entry });
   const show = animeKey(anime);
-  /** The poster and title are still on their way here from the card that was tapped. */
-  const arriving = useFlight(({ flight }) => flight?.key === show);
+  /** The poster and title are between here and their card: the page hides its own. */
+  const flying = useFlight(({ flight }) => flight?.key === show);
+  const arriving = useFlight(({ flight }) => flight?.key === show && flight.direction === "there");
   const arrived = useAfterTransition();
   const settled = arrived && !arriving;
   const { draw, drawn } = useDrawnTabs(tabIndex, settled);
@@ -258,29 +256,50 @@ const Detail = ({ anime, partial }: { anime: AnimeDetail; partial: boolean }) =>
 
   const posterRef = useRef<ComponentRef<typeof View>>(null);
   const titleRef = useRef<ComponentRef<typeof Text>>(null);
-  const navigation = useNavigation<NativeStackNavigationProp<ParamListBase>>();
-  const { key: routeKey } = useRoute();
+  const navigation = useNavigation();
+  const closing = useRef(false);
   useLayoutEffect(() => {
     const poster = locate(posterRef.current);
     const name = locate(titleRef.current);
-    if (poster === undefined || name === undefined) {
+    if (poster !== undefined && name !== undefined) {
+      land(show, { poster, title: name });
+    }
+  }, [show]);
+
+  /** Sends the poster and title back to their card, then closes. False: nothing to send, close as usual. */
+  const closeToCard = useCallback((): boolean => {
+    if (closing.current) {
+      return true;
+    }
+    const name = locate(titleRef.current);
+    const y = posterTop - scrollY.get();
+    // Not if the poster has scrolled away under the bar.
+    if (name === undefined || y <= insets.top) {
+      return false;
+    }
+    const poster = { height: POSTER_HEIGHT, width: POSTER_WIDTH, x: POSTER_LEFT, y };
+    if (!flyBack(show, { poster, title: name })) {
+      return false;
+    }
+    closing.current = true;
+    // One frame later: by then the page has hidden its own, or they would stay behind while it fades.
+    requestAnimationFrame(() => {
+      router.back();
+    });
+    return true;
+  }, [insets.top, posterTop, scrollY, show]);
+  useEffect(() => {
+    if (Platform.OS !== "android") {
       return () => {
-        // Not on screen: nothing flew here and nothing can fly back.
+        // No back button to listen to.
       };
     }
-    land(show, { poster, title: name });
+    // Android's back button or gesture. Dialogs and pages above this one are asked first.
+    const listener = BackHandler.addEventListener("hardwareBackPress", () => navigation.isFocused() && closeToCard());
     return () => {
-      const y = posterTop - scrollY.get();
-      queueMicrotask(() => {
-        // This also runs when the page is only paused under other pages: then it is still in the stack.
-        const closed = !navigation.getState().routes.some((route) => route.key === routeKey);
-        // Back to the card, unless the poster has scrolled away under the bar.
-        if (closed && y > insets.top) {
-          flyBack(show, { poster: { height: POSTER_HEIGHT, width: POSTER_WIDTH, x: POSTER_LEFT, y }, title: name });
-        }
-      });
+      listener.remove();
     };
-  }, [insets.top, navigation, posterTop, routeKey, scrollY, show]);
+  }, [closeToCard, navigation]);
 
   // Collapse range: the bar becomes solid as the banner disappears under it.
   const collapseStart = insets.top + BANNER_HEIGHT - barHeight * 2;
@@ -327,7 +346,7 @@ const Detail = ({ anime, partial }: { anime: AnimeDetail; partial: boolean }) =>
       </Animated.View>
       {/* Behind the pages, so a swipe or scroll can start on it. The pages hold its button. */}
       <Animated.View pointerEvents="none" style={[styles.posterPlace, { top: posterTop }, posterStyle]}>
-        <View ref={posterRef} style={arriving ? styles.away : null}>
+        <View ref={posterRef} style={flying ? styles.away : null}>
           <Image contentFit="cover" source={anime.image} style={styles.poster} transition={duration.image} />
         </View>
       </Animated.View>
@@ -338,7 +357,9 @@ const Detail = ({ anime, partial }: { anime: AnimeDetail; partial: boolean }) =>
           icon="arrow-back"
           label="Back"
           onPress={() => {
-            router.back();
+            if (!closeToCard()) {
+              router.back();
+            }
           }}
         />
         {/* Title always in the toolbar, like anYme; the ▼ lists the other titles. */}
@@ -353,7 +374,7 @@ const Detail = ({ anime, partial }: { anime: AnimeDetail; partial: boolean }) =>
           <AppText
             numberOfLines={1}
             ref={titleRef}
-            style={[styles.title, styles.titleShadow, arriving ? styles.away : null]}
+            style={[styles.title, styles.titleShadow, flying ? styles.away : null]}
           >
             {title}
           </AppText>

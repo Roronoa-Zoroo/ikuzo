@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Usage: android-swipes.py <package> <output-dir> <home|list|show>
+"""Usage: android-swipes.py <package> <output-dir> <home|list|cards|calendar|show>
 
-Counts how many sideways swipes really change the tab, on Home and on a show's page. Thumbs do not
+Counts how many sideways swipes really change the tab, on Home, Calendar and a show's page. Thumbs do not
 draw straight lines: the swipes here are tilted, short, quick, or follow each other closely. Runs on
 an emulator with the app installed, and writes swipes.txt. It fails when a swipe a person would
 expect to work does not, or when scrolling up or down changes the tab.
@@ -17,6 +17,7 @@ import xml.etree.ElementTree as ET
 PACKAGE, OUT, PART = sys.argv[1:4]
 SETTLE = 0.9
 SHOW_TABS = ["MAIN", "EPISODES", "NOTES", "REVIEWS", "STATS", "SONGS"]
+CALENDAR_TABS = ["MY SHOWS", "MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY"]
 HOME_TABS = ["WATCHING", "PLAN TO WATCH", "ON HOLD", "COMPLETED", "DROPPED"]
 
 # name, degrees from flat, distance in dp, milliseconds, whether it has to work
@@ -73,9 +74,9 @@ def lit():
 
 
 def check(name, good, detail=""):
-    note(f"list  {name:28} {'ok' if good else 'FAILED'} {detail}")
+    note(f"{PART:8} {name:30} {'ok' if good else 'FAILED'} {detail}")
     if not good:
-        failures.append(f"list: {name} {detail}")
+        failures.append(f"{PART}: {name} {detail}")
 
 
 def on_screen(name):
@@ -166,7 +167,7 @@ def count(screen, tabs, name, attempts, required, start=None):
             good += 1
         else:
             note(f"      missed: {command} went from tab {before} to {after}, expected {change:+}")
-    note(f"{screen:5} {name:28} {good}/{len(attempts)}")
+    note(f"{screen:8} {name:30} {good}/{len(attempts)}")
     # One miss may be the emulator's; more are the app's.
     if required and good < len(attempts) - 1:
         failures.append(f"{screen}: {name} {good}/{len(attempts)}")
@@ -201,8 +202,8 @@ def test_home():
     run("home", HOME_TABS, HEIGHT * 0.55)
 
 
-def test_list():
-    """A list with shows in it: its own scrolling competes with the swipe."""
+def fill_list():
+    """Puts shows on Home's first list."""
     for show in (21, 16498, 101922, 1535, 113415, 20, 11061, 5114):
         shell(f"am start -W -a android.intent.action.VIEW -d ikuzo://anime/anilist/{show} {PACKAGE}")
         time.sleep(3)
@@ -215,7 +216,11 @@ def test_list():
         time.sleep(SETTLE)
     go_to(HOME_TABS, 0)
     screenshot("home-list")
-    cards()
+
+
+def test_list():
+    """A list with shows in it: its own scrolling competes with the swipe."""
+    fill_list()
     for name, degrees, distance, ms, _ in SWIPES:
         left = [(swipe_command(1, degrees, distance, ms, HEIGHT * 0.55, tilt), 1) for tilt in (1, -1, 1, -1)]
         count("list", HOME_TABS, name, left, True, start=0)
@@ -230,8 +235,9 @@ def test_list():
     screenshot("home-pulled")
 
 
-def cards():
+def test_cards():
     """Rows light up when they are pressed, not when a finger scrolls the list. Their buttons work."""
+    fill_list()
     x, low, high = WIDTH // 2, round(HEIGHT * 0.8), round(HEIGHT * 0.35)
     hold = subprocess.Popen(["adb", "shell", f"input swipe {x} {round(HEIGHT * 0.6)} {x} {round(HEIGHT * 0.6)} 4000"])
     time.sleep(1)
@@ -249,7 +255,6 @@ def cards():
     for name, command in {
         "scrolling": f"input swipe {x} {low} {x} {high} 300",
         "a quick scroll": f"input swipe {x} {low} {x} {high} 80",
-        "stopping a glide": f"{glide}; input tap {x} {round(HEIGHT * 0.6)}",
         "pulling down": f"input swipe {x} {high} {x} {low} 250; input swipe {x} {high} {x} {low} 250",
     }.items():
         go_home()
@@ -298,7 +303,39 @@ def test_show():
     count("show", SHOW_TABS, "over the banner", [(swipe_command(d, 5, 180, 200, HEIGHT * 0.22), d) for d in both], True)
 
 
-{"home": test_home, "list": test_list, "show": test_show}[PART]()
+def test_calendar():
+    """Long lists on every tab."""
+    shell(f"am start -W -a android.intent.action.VIEW -d ikuzo://calendar {PACKAGE}")
+    time.sleep(8)
+    for tab in range(1, 5):
+        go_to(CALENDAR_TABS, tab)
+        time.sleep(2)
+    screenshot("calendar")
+    # A tap that stops a gliding list opens nothing. The two pictures show that it was gliding.
+    x, low, high = WIDTH // 2, round(HEIGHT * 0.85), round(HEIGHT * 0.3)
+    for start, end in ((low, high), (high, low), (low, high)):
+        still = shell(
+            f"input swipe {x} {start} {x} {end} 70; screencap /sdcard/a; screencap /sdcard/b;"
+            f"input tap {x} {round(HEIGHT * 0.6)}; cmp -s /sdcard/a /sdcard/b && echo still"
+        )
+        time.sleep(1.2)
+        stayed = on_screen("Open menu")
+        detail = "the list had stopped already" if "still" in still else "" if stayed else "a show opened"
+        check("a tap only stops a glide", stayed and "still" not in still, detail)
+        go_home()
+    run("calendar", CALENDAR_TABS, HEIGHT * 0.55)
+    gliding = [(f"{glide};{swipe_command(d, 15, 170, 150, HEIGHT * 0.55)}", d) for d in (1, -1, 1, -1)]
+    count("calendar", CALENDAR_TABS, "while the list glides", gliding, True)
+
+
+TESTS = {
+    "calendar": test_calendar,
+    "cards": test_cards,
+    "home": test_home,
+    "list": test_list,
+    "show": test_show,
+}
+TESTS[PART]()
 
 if failures:
     print("::error::Swipes that did not work: " + "; ".join(failures))

@@ -95,15 +95,17 @@ export const land = (key: string, to: Places): void => {
   }
 };
 
-/** Called by the page when it closes. Without a card to go to, the page just fades. */
-export const flyBack = (key: string, from: Places): void => {
+/** Called by the page before it closes. False without a card to go to: then the page just closes. */
+export const flyBack = (key: string, from: Places): boolean => {
   const departure = departures.get(key);
   departures.delete(key);
   const to = departure?.locate();
-  if (departure !== undefined && to !== undefined) {
-    const { image, name, nameSize } = departure;
-    start({ direction: "back", from, image, key, name, nameSize, to });
+  if (departure === undefined || to === undefined) {
+    return false;
   }
+  const { image, name, nameSize } = departure;
+  start({ direction: "back", from, image, key, name, nameSize, to });
+  return true;
 };
 
 interface Measurable {

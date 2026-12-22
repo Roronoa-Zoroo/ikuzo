@@ -1,6 +1,6 @@
 import { Image } from "expo-image";
 import { useEffect } from "react";
-import { StyleSheet, useWindowDimensions, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import Animated, { interpolate, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 
@@ -46,14 +46,14 @@ const styles = StyleSheet.create({
     textShadowOffset: { height: 1, width: 0 },
     textShadowRadius: 4,
     top: 0,
-    transformOrigin: "top left",
   },
+  // As wide as it likes: the titles in it are absolute, and would be cut off by a narrow parent.
+  titlePlace: { left: 0, position: "absolute", top: 0, transformOrigin: "top left", width: "200%" },
   waiting: { opacity: 0 },
 });
 
 /** The copy of a poster and title on their way from a card to a show's page, or back. */
 const Copy = ({ flight }: { flight: Flight }) => {
-  const { width: screen } = useWindowDimensions();
   const progress = useSharedValue(0);
   const { from, id } = flight;
   const to = flight.to ?? from;
@@ -98,6 +98,11 @@ const Copy = ({ flight }: { flight: Flight }) => {
     ],
   }));
 
+  // The two places cut a long title off at different points: one version turns into the other. Never
+  // both half visible, so what they share does not flicker.
+  const leavingStyle = useAnimatedStyle(() => ({ opacity: interpolate(progress.value, [0.5, 1], [1, 0], "clamp") }));
+  const arrivingStyle = useAnimatedStyle(() => ({ opacity: interpolate(progress.value, [0, 0.5], [0, 1], "clamp") }));
+
   return (
     <View
       accessibilityElementsHidden
@@ -111,12 +116,17 @@ const Copy = ({ flight }: { flight: Flight }) => {
           <Image cachePolicy="memory-disk" contentFit="cover" source={flight.image} style={StyleSheet.absoluteFill} />
         </Animated.View>
       </Animated.View>
-      <Animated.Text
-        numberOfLines={1}
-        style={[styles.title, { maxWidth: Math.max(to.title.width, from.title.width, screen / 2) }, titleStyle]}
-      >
-        {flight.name}
-      </Animated.Text>
+      <Animated.View style={[styles.titlePlace, titleStyle]}>
+        <Animated.Text
+          numberOfLines={1}
+          style={[styles.title, { maxWidth: from.title.width / fromScale }, leavingStyle]}
+        >
+          {flight.name}
+        </Animated.Text>
+        <Animated.Text numberOfLines={1} style={[styles.title, { maxWidth: to.title.width / toScale }, arrivingStyle]}>
+          {flight.name}
+        </Animated.Text>
+      </Animated.View>
     </View>
   );
 };
