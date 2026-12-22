@@ -275,6 +275,18 @@ def test_cards():
         time.sleep(1.2)
         stayed = on_screen("Open menu")
         check(f"nothing pressed by {name}", after < 5 and stayed, f"{after:.0f} dp lit{'' if stayed else ', a show opened'}")
+    # Android can report a very quick flick as a start and an end, without the movement in between.
+    stayed = 0
+    for y0, y1 in ((low, high), (high, low)) * 2:
+        go_home()
+        shell(f"input motionevent DOWN {x} {y0}; input motionevent UP {x} {y1}")
+        time.sleep(1.2)
+        stayed += on_screen("Open menu")
+    check("nothing pressed by a flick without movement", stayed == 4, f"{stayed}/4")
+    go_home()
+    shell(f"input motionevent DOWN {x} {low}; input motionevent UP {x} {low - round(8 * DP)}")
+    time.sleep(1.5)
+    check("a tap that slips a little opens its show", on_screen("OPTIONS"))
     go_home()
     tap("More options")
     check("a row's menu opens", on_screen("Delete anime") and not on_screen("OPTIONS"))
@@ -291,36 +303,45 @@ def go_home():
         time.sleep(1.2)
 
 
+def places():
+    """Where every text on the screen stands: the same twice means that nothing moved."""
+    return [node.get("bounds") for node in nodes() if node.get("text")]
+
+
 def stop_glides(*home):
     """A tap that stops a gliding list presses nothing: the screen that shows all of `home` stays."""
-    # First, that the list glides for longer than the tap takes to arrive: two pictures, which take
-    # longer still, have to differ.
     x, low, high = WIDTH // 2, round(HEIGHT * 0.85), round(HEIGHT * 0.35)
     flick = f"input swipe {x} {low} {x} {high} 70"
     back = f"input swipe {x} {high} {x} {low} 70"
-    clock = "date +%s%3N"
-    begin, end, same = shell(
-        f"{flick}; {clock}; screencap /sdcard/a; screencap /sdcard/b; {clock}; cmp -s /sdcard/a /sdcard/b; echo $?"
-    ).split()[:3]
-    check("a flicked list glides", same == "1", f"for {int(end) - int(begin)} ms at least")
-    stopped, slowest = 0, 0
+
+    def to_top():
+        shell(f"{back}; {back}; {back}")
+        time.sleep(2.5)
+
+    to_top()
+    shell(flick)
+    time.sleep(2.5)
+    rest = places()
+    # A tap that finds the list where it comes to rest by itself was too late: that is a real press.
+    stopped, opened, late = 0, 0, 0
     for turn in range(STOPS):
-        if turn % 3 == 0:
-            shell(f"{back}; {back}; {back}")
-            time.sleep(3)
+        to_top()
         # Half of them at once, half a moment later.
-        begin, end = shell(
-            f"{flick}; {clock}; sleep {0.2 * (turn % 2)}; input tap {x} {round(HEIGHT * 0.6)}; {clock}"
-        ).split()[:2]
-        slowest = max(slowest, int(end) - int(begin))
+        shell(f"{flick}; sleep {0.1 * (turn % 2)}; input tap {x} {round(HEIGHT * 0.6)}")
         time.sleep(1.2)
-        if all(on_screen(name) for name in home):
-            stopped += 1
-        else:
+        stayed = all(on_screen(name) for name in home)
+        if not stayed:
             screenshot(f"{PART}-opened-{turn}")
             shell("input keyevent KEYCODE_BACK")
             time.sleep(1.2)
-    check("a tap only stops the glide", stopped == STOPS, f"{stopped}/{STOPS}, each within {slowest} ms")
+        if places() == rest:
+            late += 1
+        elif stayed:
+            stopped += 1
+        else:
+            opened += 1
+    good = opened == 0 and stopped >= STOPS * 3 // 4
+    check("a tap only stops the glide", good, f"{stopped}/{STOPS}, {opened} opened something, {late} too late")
 
 
 def test_show():

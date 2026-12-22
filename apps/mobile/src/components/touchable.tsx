@@ -1,6 +1,7 @@
+import { useRef } from "react";
 import type { ReactNode } from "react";
 import { Pressable, StyleSheet } from "react-native";
-import type { PressableProps, StyleProp, ViewStyle } from "react-native";
+import type { GestureResponderEvent, PressableProps, StyleProp, ViewStyle } from "react-native";
 import Animated, {
   createAnimatedComponent,
   useAnimatedStyle,
@@ -19,6 +20,9 @@ const AnimatedPressable = createAnimatedComponent(Pressable);
 const PRESS_DELAY_MS = 100;
 /** A held card stops looking pressed after this long. It still opens when the finger lifts. */
 const LONGEST_PRESS_MS = 1500;
+
+/** A finger that ends up further than this from where it started was scrolling, not pressing (dp). */
+const LONGEST_MOVE = 24;
 
 const press = { duration: duration.press, easing: easing.standard };
 
@@ -42,19 +46,36 @@ interface CardProps extends Omit<TouchableProps, "borderless"> {
  * always returns to 0 by itself: a card cannot stay lit, even if the end of a touch is never
  * reported. (Android's ripple is switched on and off by separate calls, and could.)
  */
-const Card = ({ card, children, style, ...props }: CardProps) => {
+const Card = ({ card, children, onPress, onTouchStart, style, ...props }: CardProps) => {
+  const start = useRef<{ x: number; y: number }>(null);
   const pressed = useSharedValue(0);
   const smallest = PRESSED_SCALE[card];
   const cardStyle = useAnimatedStyle(() => ({ transform: [{ scale: 1 - (1 - smallest) * pressed.value }] }));
   const lightStyle = useAnimatedStyle(() => ({ opacity: pressed.value }));
 
+  // Android can report a very quick flick as a start and an end with nothing in between. The list then
+  // does not see a scroll, and Pressable, which only looks at movement, sees a press.
+  const pressUnlessMoved = (event: GestureResponderEvent) => {
+    const from = start.current;
+    start.current = null;
+    const { pageX, pageY } = event.nativeEvent;
+    if (from === null || !(Math.hypot(pageX - from.x, pageY - from.y) > LONGEST_MOVE)) {
+      onPress?.(event);
+    }
+  };
+
   return (
     <AnimatedPressable
+      onPress={pressUnlessMoved}
       onPressIn={() => {
         pressed.set(withSequence(withTiming(1, press), withDelay(LONGEST_PRESS_MS, withTiming(0, press))));
       }}
       onPressOut={() => {
         pressed.set(withTiming(0, press));
+      }}
+      onTouchStart={(event) => {
+        start.current = { x: event.nativeEvent.pageX, y: event.nativeEvent.pageY };
+        onTouchStart?.(event);
       }}
       style={[style, cardStyle]}
       unstable_pressDelay={PRESS_DELAY_MS}
