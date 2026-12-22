@@ -3,8 +3,9 @@ import { Image } from "expo-image";
 import { StyleSheet, View } from "react-native";
 import Animated, { useAnimatedStyle, useSharedValue, withSequence, withTiming } from "react-native-reanimated";
 
+import { useCardFlight } from "@/lib/flight";
 import { duration, easing } from "@/lib/motion";
-import { colors, radius, spacing } from "@/lib/theme";
+import { colors, fontSize, radius, spacing } from "@/lib/theme";
 
 import { MaterialIcon } from "./material-icon";
 import { AppText } from "./text";
@@ -14,6 +15,8 @@ interface PosterTileProps {
   title: string;
   subtitle?: string;
   image?: string;
+  /** The show this tile opens (its animeKey): poster and title then fly to its page. */
+  opens?: string;
   onPress: () => void;
   /** Runs as soon as a finger touches the tile, before the tap completes (to start loading). */
   onTouchStart?: () => void;
@@ -27,6 +30,7 @@ const DEFAULT_WIDTH = 120;
 const BOUNCE_SCALE = 1.35;
 
 const styles = StyleSheet.create({
+  away: { opacity: 0 },
   heart: { borderRadius: radius.pill, padding: 2, position: "absolute", right: spacing.sm, top: spacing.sm },
   image: { backgroundColor: colors.surface, borderRadius: radius.sm },
   title: { marginTop: spacing.sm },
@@ -73,33 +77,46 @@ export const PosterTile = ({
   onTouchStart,
   width = DEFAULT_WIDTH,
   favorite,
-}: PosterTileProps) => (
-  <Touchable
-    accessibilityLabel={title}
-    accessibilityRole="button"
-    onPress={onPress}
-    onTouchStart={onTouchStart}
-    scaleOnPress
-    style={{ width }}
-  >
-    <View>
-      <Image
-        // Kept in memory as well as on disk, so a poster scrolled back into view shows at once.
-        cachePolicy="memory-disk"
-        contentFit="cover"
-        source={image}
-        style={[styles.image, { height: width * ASPECT_RATIO, width }]}
-        transition={duration.image}
-      />
-      {favorite === undefined ? null : <FavoriteHeart {...favorite} />}
-    </View>
-    <AppText numberOfLines={2} style={styles.title} variant="label">
-      {title}
-    </AppText>
-    {subtitle === undefined ? null : (
-      <AppText numberOfLines={1} variant="caption">
-        {subtitle}
+  opens,
+}: PosterTileProps) => {
+  const flight = useCardFlight(opens, { image, name: title, nameSize: fontSize.md });
+  return (
+    <Touchable
+      accessibilityLabel={title}
+      accessibilityRole="button"
+      card="tile"
+      onPress={() => {
+        flight.depart(onPress);
+      }}
+      onTouchStart={onTouchStart}
+      style={{ width }}
+    >
+      <View>
+        <View ref={flight.poster} style={flight.away ? styles.away : null}>
+          <Image
+            // Kept in memory as well as on disk, so a poster scrolled back into view shows at once.
+            cachePolicy="memory-disk"
+            contentFit="cover"
+            source={image}
+            style={[styles.image, { height: width * ASPECT_RATIO, width }]}
+            transition={duration.image}
+          />
+        </View>
+        {favorite === undefined ? null : <FavoriteHeart {...favorite} />}
+      </View>
+      <AppText
+        numberOfLines={2}
+        ref={flight.title}
+        style={[styles.title, flight.away ? styles.away : null]}
+        variant="label"
+      >
+        {title}
       </AppText>
-    )}
-  </Touchable>
-);
+      {subtitle === undefined ? null : (
+        <AppText numberOfLines={1} variant="caption">
+          {subtitle}
+        </AppText>
+      )}
+    </Touchable>
+  );
+};

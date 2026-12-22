@@ -12,6 +12,8 @@ export const duration = {
   bounce: 300,
   /** Switching bottom tabs (anYme's xfade was 400 ms) */
   crossfade: 180,
+  /** A poster and title flying between a card and the show's page */
+  flight: 320,
   /** Images fading in once loaded */
   image: 250,
   /** List item moving into place */
@@ -37,14 +39,19 @@ export const duration = {
 export const easing = {
   /** slide_out: pull back a little, then leave */
   anticipate: Easing.back(TENSION),
+  /** Material's curve for something crossing the screen: leaves at once, arrives gently */
+  emphasized: Easing.bezier(0.2, 0, 0, 1),
   /** slide_in: overshoot a little past the end, then settle */
   overshoot: Easing.out(Easing.back(TENSION)),
   /** Material standard curve for everything else */
   standard: Easing.bezier(0.4, 0, 0.2, 1),
 } as const;
 
-/** How far a pressed card shrinks: just enough to feel physical. */
-export const PRESSED_SCALE = 0.97;
+/**
+ * How far a pressed card shrinks: barely, the ripple does the rest. A row is as wide as the screen, so
+ * the same share moves its edges much further than those of a small poster.
+ */
+export const PRESSED_SCALE = { row: 0.99, tile: 0.98 } as const;
 
 /**
  * Pages settling after a swipe. A spring, not a timed curve: it starts at the speed the finger had,

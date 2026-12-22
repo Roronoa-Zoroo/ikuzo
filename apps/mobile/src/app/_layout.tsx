@@ -9,6 +9,7 @@ import { AppState, StyleSheet } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { FlightHost } from "@/components/flight-host";
 import { loadIconFont } from "@/components/material-icon";
 import { showToast, ToastHost } from "@/components/toast";
 import { useAccounts } from "@/lib/accounts";
@@ -135,6 +136,9 @@ const useRefetchOnReturn = () => {
   }, []);
 };
 
+const isFromCard = (params: object | undefined): boolean =>
+  params !== undefined && "from" in params && params.from === "card";
+
 type LoadState = "loading" | "ready" | "failed";
 
 const RootLayout = () => {
@@ -184,7 +188,15 @@ const RootLayout = () => {
             contentStyle: { backgroundColor: colors.background, paddingBottom: insets.bottom },
             headerShown: false,
           }}
-        />
+        >
+          <Stack.Screen
+            name="anime/[source]/[id]"
+            // Opened from a card, the poster and title fly to their places (see lib/flight.ts): the
+            // page only fades in under them. A second movement would pull them apart.
+            options={({ route }) => ({ animation: isFromCard(route.params) ? "fade" : "default" })}
+          />
+        </Stack>
+        <FlightHost />
         <ToastHost />
       </QueryClientProvider>
     </GestureHandlerRootView>

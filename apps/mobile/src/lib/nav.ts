@@ -1,6 +1,8 @@
 import type { AnimeSummary, Source } from "@ikuzo/anime/types";
 import { router } from "expo-router";
 
+import { takeOff } from "./flight";
+
 /** Most recently opened shows kept as previews; enough for any back stack. */
 const PREVIEW_LIMIT = 50;
 const previews = new Map<string, AnimeSummary>();
@@ -15,7 +17,10 @@ const hasSummary = (anime: Pick<AnimeSummary, "source" | "id"> | AnimeSummary): 
 export const previewOf = (source: Source, id: number): AnimeSummary | undefined => previews.get(`${source}:${id}`);
 
 export const openAnime = (anime: Pick<AnimeSummary, "source" | "id"> | AnimeSummary): void => {
+  /** Without a summary the page starts with a spinner: there is nowhere for a poster to go yet. */
+  let from: "card" | undefined;
   if (hasSummary(anime)) {
+    from = takeOff(anime) ? "card" : undefined;
     const key = `${anime.source}:${anime.id}`;
     previews.delete(key);
     previews.set(key, anime);
@@ -26,7 +31,10 @@ export const openAnime = (anime: Pick<AnimeSummary, "source" | "id"> | AnimeSumm
       }
     }
   }
-  router.push({ params: { id: String(anime.id), source: anime.source }, pathname: "/anime/[source]/[id]" });
+  router.push({
+    params: { id: String(anime.id), source: anime.source, ...(from === undefined ? {} : { from }) },
+    pathname: "/anime/[source]/[id]",
+  });
 };
 
 export const openCharacter = (source: Source, id: number): void => {

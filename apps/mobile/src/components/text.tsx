@@ -1,3 +1,4 @@
+import type { ComponentRef, Ref } from "react";
 import { Text } from "react-native";
 import type { TextProps } from "react-native";
 
@@ -16,6 +17,7 @@ const VARIANTS: Record<Variant, { fontSize: number; fontWeight: "400" | "500" | 
 export interface AppTextProps extends TextProps {
   variant?: Variant;
   color?: string;
+  ref?: Ref<ComponentRef<typeof Text>>;
 }
 
 export const AppText = ({ variant = "body", color, style, ...props }: AppTextProps) => (

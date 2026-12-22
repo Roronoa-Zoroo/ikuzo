@@ -4,10 +4,11 @@ import { Image } from "expo-image";
 import type { ReactNode } from "react";
 import { StyleSheet, Text, View } from "react-native";
 
+import { useCardFlight } from "@/lib/flight";
 import { formatDateRange } from "@/lib/format";
 import { duration } from "@/lib/motion";
 import { loadSavedAnime } from "@/lib/queries";
-import { displayTitle, useSettings } from "@/lib/store";
+import { animeKey, displayTitle, useSettings } from "@/lib/store";
 import { colors, fontSize, radius, spacing } from "@/lib/theme";
 
 import { ProgressBar } from "./progress-bar";
@@ -34,6 +35,7 @@ interface AnimeRowProps {
 
 const POSTER_WIDTH = 90;
 const POSTER_HEIGHT = 110;
+const TITLE_SIZE = 17;
 
 const styles = StyleSheet.create({
   // Sizes are anYme's cardview_anime_main_optimized layout: 90×110 poster, 10dp corners, 5dp side
@@ -47,6 +49,7 @@ const styles = StyleSheet.create({
     marginHorizontal: 5,
     overflow: "hidden",
   },
+  away: { opacity: 0 },
   date: { color: colors.text, fontSize: 13, fontWeight: "700", marginTop: 1 },
   footer: { alignItems: "center", flexDirection: "row", gap: spacing.sm, justifyContent: "space-between" },
   footerStart: { alignItems: "center", flexDirection: "row", flexShrink: 1, gap: spacing.sm },
@@ -73,7 +76,7 @@ const styles = StyleSheet.create({
   // leaves the gap between the bar and the bottom of the card.
   progress: { height: 18, justifyContent: "center" },
   spacer: { flex: 1, minHeight: spacing.sm },
-  title: { color: colors.textStrong, fontSize: 17, fontWeight: "700" },
+  title: { color: colors.textStrong, fontSize: TITLE_SIZE, fontWeight: "700" },
   titleBlock: { flex: 1 },
   titleRow: { flexDirection: "row", gap: spacing.xs },
 });
@@ -91,6 +94,8 @@ export const AnimeRow = ({
   titleLines = 1,
 }: AnimeRowProps) => {
   const language = useSettings().titleLanguage;
+  const name = displayTitle(anime, language);
+  const flight = useCardFlight(animeKey(anime), { image: anime.image, name, nameSize: TITLE_SIZE });
   const total = anime.episodes;
   const ratio = progress !== undefined && total !== null && total > 0 ? Math.min(1, progress / total) : 0;
   const dates = formatDateRange(anime.airedFrom, anime.airedTo, anime.status);
@@ -99,25 +104,29 @@ export const AnimeRow = ({
     // No mount animation: rows are recycled while scrolling, so one would replay on every scroll.
     <Touchable
       accessibilityRole="button"
-      onPress={onPress}
+      card="row"
+      onPress={() => {
+        flight.depart(onPress);
+      }}
       // Reads the show's saved page from disk while the finger is still down (see loadSavedAnime).
       onTouchStart={() => {
         loadSavedAnime(anime);
       }}
-      scaleOnPress
       style={styles.card}
     >
       <View style={styles.poster}>
-        <Image
-          // Kept in memory as well as on disk, so a poster scrolled back into view shows at once.
-          cachePolicy="memory-disk"
-          contentFit="cover"
-          recyclingKey={anime.image}
-          source={anime.image}
-          style={styles.posterImage}
-          // Short: recycled rows show their poster again often, and a long fade looked like flicker.
-          transition={duration.press}
-        />
+        <View ref={flight.poster} style={[StyleSheet.absoluteFill, flight.away ? styles.away : null]}>
+          <Image
+            // Kept in memory as well as on disk, so a poster scrolled back into view shows at once.
+            cachePolicy="memory-disk"
+            contentFit="cover"
+            recyclingKey={anime.image}
+            source={anime.image}
+            style={styles.posterImage}
+            // Short: recycled rows show their poster again often, and a long fade looked like flicker.
+            transition={duration.press}
+          />
+        </View>
         {posterLabel === undefined ? null : (
           <View style={styles.posterLabel}>
             <AppText style={styles.posterLabelText}>{posterLabel}</AppText>
@@ -127,8 +136,12 @@ export const AnimeRow = ({
       <View style={styles.body}>
         <View style={styles.titleRow}>
           <View style={styles.titleBlock}>
-            <AppText numberOfLines={titleLines} style={styles.title}>
-              {displayTitle(anime, language)}
+            <AppText
+              numberOfLines={titleLines}
+              ref={flight.title}
+              style={[styles.title, flight.away ? styles.away : null]}
+            >
+              {name}
             </AppText>
             {dates === undefined ? null : (
               <AppText numberOfLines={1} style={styles.date}>

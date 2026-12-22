@@ -3,10 +3,14 @@ import type { AnimeDetail } from "@ikuzo/anime/types";
 import { SOURCE_LABELS } from "@ikuzo/anime/types";
 import * as Clipboard from "expo-clipboard";
 import { Image } from "expo-image";
-import { router, useLocalSearchParams } from "expo-router";
-import { useState } from "react";
-import type { ReactNode } from "react";
+import { router, useLocalSearchParams, useNavigation } from "expo-router";
+import type { NativeStackNavigationProp } from "expo-router/native-stack";
+import { useRoute } from "expo-router/react-navigation";
+import type { ParamListBase } from "expo-router/react-navigation";
+import { useLayoutEffect, useRef, useState } from "react";
+import type { ComponentRef, ReactNode } from "react";
 import { Alert, Share, StyleSheet, useWindowDimensions, View } from "react-native";
+import type { Text } from "react-native";
 import { GestureDetector } from "react-native-gesture-handler";
 import Animated, {
   Extrapolation,
@@ -30,11 +34,20 @@ import { TAB_STRIP_HEIGHT, TabStrip } from "@/components/tab-strip";
 import { AppText } from "@/components/text";
 import { Touchable } from "@/components/touchable";
 import { confirmRemove } from "@/lib/episodes";
+import { flyBack, land, locate, useFlight } from "@/lib/flight";
 import { openLink } from "@/lib/links";
 import { duration } from "@/lib/motion";
 import { previewDetail, useAnime } from "@/lib/queries";
 import { isSource } from "@/lib/sources";
-import { displayTitle, library, useEntry, useIsBookmarked, useIsFavoriteShow, useSettings } from "@/lib/store";
+import {
+  animeKey,
+  displayTitle,
+  library,
+  useEntry,
+  useIsBookmarked,
+  useIsFavoriteShow,
+  useSettings,
+} from "@/lib/store";
 import type { LibraryEntry } from "@/lib/store";
 import { colors, fontSize, radius, spacing, fontFamily } from "@/lib/theme";
 import { useAfterTransition } from "@/lib/use-after-transition";
@@ -67,6 +80,7 @@ const POSTER_LEFT = 15;
 const PARALLAX = 0.5;
 
 const styles = StyleSheet.create({
+  away: { opacity: 0 },
   banner: { left: 0, position: "absolute", right: 0, top: 0 },
   bannerImage: { height: "100%", width: "100%" },
   // A light wash keeps the art bright; a darker band behind the toolbar keeps its text readable.
@@ -211,7 +225,11 @@ const Detail = ({ anime, partial }: { anime: AnimeDetail; partial: boolean }) =>
   const entry = useEntry(anime);
   const bookmarked = useIsBookmarked(anime);
   const options = useOptions(anime, title, { bookmarked, entry });
-  const settled = useAfterTransition();
+  const show = animeKey(anime);
+  /** The poster and title are still on their way here from the card that was tapped. */
+  const arriving = useFlight(({ flight }) => flight?.key === show);
+  const arrived = useAfterTransition();
+  const settled = arrived && !arriving;
   const { draw, drawn } = useDrawnTabs(tabIndex, settled);
 
   const select = (index: number) => {
@@ -237,6 +255,32 @@ const Detail = ({ anime, partial }: { anime: AnimeDetail; partial: boolean }) =>
   const { shown } = swipe;
   const offsets = useSharedValue<number[]>(TABS.map(() => 0));
   const scrollY = useDerivedValue(() => offsets.value[shown.value] ?? 0);
+
+  const posterRef = useRef<ComponentRef<typeof View>>(null);
+  const titleRef = useRef<ComponentRef<typeof Text>>(null);
+  const navigation = useNavigation<NativeStackNavigationProp<ParamListBase>>();
+  const { key: routeKey } = useRoute();
+  useLayoutEffect(() => {
+    const poster = locate(posterRef.current);
+    const name = locate(titleRef.current);
+    if (poster === undefined || name === undefined) {
+      return () => {
+        // Not on screen: nothing flew here and nothing can fly back.
+      };
+    }
+    land(show, { poster, title: name });
+    return () => {
+      const y = posterTop - scrollY.get();
+      queueMicrotask(() => {
+        // This also runs when the page is only paused under other pages: then it is still in the stack.
+        const closed = !navigation.getState().routes.some((route) => route.key === routeKey);
+        // Back to the card, unless the poster has scrolled away under the bar.
+        if (closed && y > insets.top) {
+          flyBack(show, { poster: { height: POSTER_HEIGHT, width: POSTER_WIDTH, x: POSTER_LEFT, y }, title: name });
+        }
+      });
+    };
+  }, [insets.top, navigation, posterTop, routeKey, scrollY, show]);
 
   // Collapse range: the bar becomes solid as the banner disappears under it.
   const collapseStart = insets.top + BANNER_HEIGHT - barHeight * 2;
@@ -283,7 +327,9 @@ const Detail = ({ anime, partial }: { anime: AnimeDetail; partial: boolean }) =>
       </Animated.View>
       {/* Behind the pages, so a swipe or scroll can start on it. The pages hold its button. */}
       <Animated.View pointerEvents="none" style={[styles.posterPlace, { top: posterTop }, posterStyle]}>
-        <Image contentFit="cover" source={anime.image} style={styles.poster} transition={duration.image} />
+        <View ref={posterRef} style={arriving ? styles.away : null}>
+          <Image contentFit="cover" source={anime.image} style={styles.poster} transition={duration.image} />
+        </View>
       </Animated.View>
 
       <View style={[styles.topBar, { height: barHeight, paddingTop: insets.top }]}>
@@ -304,7 +350,11 @@ const Detail = ({ anime, partial }: { anime: AnimeDetail; partial: boolean }) =>
           }}
           style={styles.titleButton}
         >
-          <AppText numberOfLines={1} style={[styles.title, styles.titleShadow]}>
+          <AppText
+            numberOfLines={1}
+            ref={titleRef}
+            style={[styles.title, styles.titleShadow, arriving ? styles.away : null]}
+          >
             {title}
           </AppText>
           <MaterialCommunityIcons color={colors.textStrong} name="menu-down" size={26} style={styles.titleShadow} />

@@ -8,7 +8,7 @@ import { EmptyState } from "@/components/states";
 import { TabStrip } from "@/components/tab-strip";
 import { openAnime, openCharacter } from "@/lib/nav";
 import { loadSavedAnime } from "@/lib/queries";
-import { displayTitle, library, useFavoriteCharacters, useFavoriteShows, useSettings } from "@/lib/store";
+import { animeKey, displayTitle, library, useFavoriteCharacters, useFavoriteShows, useSettings } from "@/lib/store";
 import { colors, spacing } from "@/lib/theme";
 
 type FavoriteTab = "shows" | "characters";
@@ -80,6 +80,7 @@ const FavoritesScreen = () => {
           renderItem={({ item }) => (
             <PosterTile
               image={item.anime.image}
+              opens={animeKey(item.anime)}
               onPress={() => {
                 openAnime(item.anime);
               }}

@@ -59,6 +59,7 @@ export const AnimeCarousel = ({ title, items, loading = false, error, onViewAll 
         renderItem={({ item }) => (
           <PosterTile
             image={item.image}
+            opens={animeKey(item)}
             onPress={() => {
               openAnime(item);
             }}
