@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        version: ["0.1.64", "branch", "branch-2", "branch-3"]
+        version: ["0.1.64", "branch"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - env:
@@ -21,7 +21,7 @@ jobs:
           V: ${{ matrix.version }}
         run: |
           mkdir -p apk out
-          if [[ "$V" == branch* ]]; then gh run download 51180133590 -n ikuzo-apk-x86_64 -D apk
+          if [[ "$V" == branch* ]]; then gh run download 51189707186 -n ikuzo-apk-x86_64 -D apk
           else gh release download "v$V" -p '*x86_64.apk' -D apk; fi
           ls apk
       - run: |
