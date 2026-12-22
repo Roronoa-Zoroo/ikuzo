@@ -157,6 +157,8 @@ export interface SearchParams {
   status?: AiringStatus;
   genres?: string[];
   sort?: SortOrder;
+  /** The other way round: lowest score, least popular, oldest or Z first. */
+  reversed?: boolean;
   year?: number;
   season?: Season;
   page?: number;

@@ -168,9 +168,13 @@ export const parseSettings = (value: unknown): SettingsRow => {
   return {
     calendarHideUpcoming: settings.calendarHideUpcoming === true,
     homeSort:
-      settings.homeSort === "title" || settings.homeSort === "score" || settings.homeSort === "start"
+      settings.homeSort === "title" ||
+      settings.homeSort === "rating" ||
+      settings.homeSort === "score" ||
+      settings.homeSort === "start"
         ? settings.homeSort
         : DEFAULT_SETTINGS.homeSort,
+    homeSortReversed: settings.homeSortReversed === true,
     id: SETTINGS_ID,
     source: settings.source === "mal" ? "mal" : DEFAULT_SETTINGS.source,
     titleLanguage: settings.titleLanguage === "english" ? "english" : DEFAULT_SETTINGS.titleLanguage,

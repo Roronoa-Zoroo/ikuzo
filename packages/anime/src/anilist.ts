@@ -76,11 +76,13 @@ query ($id: Int) {
 
 const PAGE_QUERY = `
 query ($page: Int, $perPage: Int, $search: String, $sort: [MediaSort], $format: MediaFormat, $status: MediaStatus,
-       $genres: [String], $season: MediaSeason, $seasonYear: Int, $idMalIn: [Int], $idIn: [Int]) {
+       $genres: [String], $season: MediaSeason, $seasonYear: Int, $idMalIn: [Int], $idIn: [Int],
+       $scoreAbove: Int, $startAfter: FuzzyDateInt) {
   Page(page: $page, perPage: $perPage) {
     pageInfo { hasNextPage currentPage }
     media(type: ANIME, isAdult: false, search: $search, sort: $sort, format: $format, status: $status,
-          genre_in: $genres, season: $season, seasonYear: $seasonYear, idMal_in: $idMalIn, id_in: $idIn) {
+          genre_in: $genres, season: $season, seasonYear: $seasonYear, idMal_in: $idMalIn, id_in: $idIn,
+          averageScore_greater: $scoreAbove, startDate_greater: $startAfter) {
       ${SUMMARY_FIELDS}
     }
   }
@@ -179,6 +181,16 @@ const SORTS: Record<NonNullable<SearchParams["sort"]>, string> = {
   start_date: "START_DATE_DESC",
   title: "TITLE_ROMAJI",
 };
+
+const SORTS_REVERSED: typeof SORTS = {
+  popularity: "POPULARITY",
+  score: "SCORE",
+  start_date: "START_DATE",
+  title: "TITLE_ROMAJI_DESC",
+};
+
+/** Any date in AniList's YYYYMMDD form comes after this one. */
+const BEFORE_ANIME = 10_000_000;
 
 const pad = (value: number): string => String(value).padStart(2, "0");
 
@@ -721,14 +733,19 @@ export const createAniListProvider = (): AniListClient => {
 
     async search(params) {
       const hasQuery = (params.query ?? "") !== "";
+      const sort = params.sort ?? (hasQuery ? "popularity" : "score");
+      const reversed = params.reversed === true;
       return await page({
         format: params.format === undefined ? undefined : FORMATS_REVERSE[params.format],
         genres: (params.genres?.length ?? 0) > 0 ? params.genres : undefined,
         page: params.page ?? 1,
         search: hasQuery ? params.query : undefined,
+        // Lowest first, AniList would start with every show that has no score, or no date.
+        scoreAbove: reversed && sort === "score" ? 0 : undefined,
         season: params.season?.toUpperCase(),
         seasonYear: params.year,
-        sort: [SORTS[params.sort ?? (hasQuery ? "popularity" : "score")]],
+        sort: [(reversed ? SORTS_REVERSED : SORTS)[sort]],
+        startAfter: reversed && sort === "start_date" ? BEFORE_ANIME : undefined,
         status: params.status === undefined ? undefined : STATUSES_REVERSE[params.status],
       });
     },

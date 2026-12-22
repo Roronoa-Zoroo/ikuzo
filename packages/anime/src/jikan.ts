@@ -239,6 +239,8 @@ const toPaged = (list: JikanList<JikanAnime>, page: number): Paged<AnimeSummary>
   page: list.pagination?.current_page ?? page,
 });
 
+const OPPOSITE = { asc: "desc", desc: "asc" } as const;
+
 const SORTS: Record<NonNullable<SearchParams["sort"]>, { order_by: string; sort: "asc" | "desc" }> = {
   popularity: { order_by: "members", sort: "desc" },
   score: { order_by: "score", sort: "desc" },
@@ -488,16 +490,20 @@ export const createJikanProvider = (): AnimeProvider => {
         .filter((genre) => params.genres?.includes(genre.name) === true)
         .map((genre) => genre.id);
       const hasQuery = (params.query ?? "") !== "";
-      const sort = SORTS[params.sort ?? (hasQuery ? "popularity" : "score")];
+      const order = params.sort ?? (hasQuery ? "popularity" : "score");
+      const sort = SORTS[order];
+      const reversed = params.reversed === true;
       const result = await get<JikanList<JikanAnime>>("/anime", {
         // Both ends, or Jikan returns everything from that year onwards.
         end_date: params.year === undefined ? undefined : `${params.year}-12-31`,
         genres: genreIds.length > 0 ? genreIds.join(",") : undefined,
+        // Lowest first would start with every show that has no score.
+        min_score: reversed && order === "score" ? 1 : undefined,
         order_by: sort.order_by,
         page,
         q: params.query,
         sfw: "true",
-        sort: sort.sort,
+        sort: reversed ? OPPOSITE[sort.sort] : sort.sort,
         start_date: params.year === undefined ? undefined : `${params.year}-01-01`,
         status: params.status === undefined ? undefined : SEARCH_STATUSES[params.status],
         type: params.format === undefined ? undefined : SEARCH_FORMATS[params.format],

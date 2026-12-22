@@ -67,7 +67,7 @@ export interface FavoriteCharacter {
 
 export type TitleLanguage = "romaji" | "english";
 
-export type HomeSort = "updated" | "title" | "score" | "start";
+export type HomeSort = "updated" | "title" | "rating" | "score" | "start";
 
 export interface Settings {
   source: Source;
@@ -75,6 +75,8 @@ export interface Settings {
   /** Hide shows that are not out yet from the Calendar "My shows" tab */
   calendarHideUpcoming: boolean;
   homeSort: HomeSort;
+  /** The other way round: lowest, oldest or Z first. */
+  homeSortReversed: boolean;
 }
 
 export interface SettingsRow extends Settings {
@@ -84,6 +86,7 @@ export interface SettingsRow extends Settings {
 export const DEFAULT_SETTINGS: Settings = {
   calendarHideUpcoming: false,
   homeSort: "updated",
+  homeSortReversed: false,
   source: "anilist",
   titleLanguage: "romaji",
 };

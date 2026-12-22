@@ -13,6 +13,7 @@ import { AppText } from "@/components/text";
 import { showToast } from "@/components/toast";
 import { UpdateSheet } from "@/components/update-sheet";
 import { confirmRemove, watchNextEpisode } from "@/lib/episodes";
+import { HOME_SORT_KEYS, HOME_SORTS, homeSorter } from "@/lib/home-sort";
 import { openAnime } from "@/lib/nav";
 import { saveAnimePages } from "@/lib/queries";
 import { getProvider } from "@/lib/sources";
@@ -25,30 +26,12 @@ import {
   WATCH_STATUS_LABELS,
   WATCH_STATUSES,
 } from "@/lib/store";
-import type { HomeSort, LibraryEntry, WatchStatus } from "@/lib/store";
+import type { LibraryEntry, WatchStatus } from "@/lib/store";
 import { pullQuietly } from "@/lib/sync";
 import { colors, spacing } from "@/lib/theme";
 
 /** Most shows refreshed per pull-to-refresh. */
 const REFRESH_LIMIT = 15;
-
-type SortKey = HomeSort;
-
-const SORT_LABELS: Record<SortKey, string> = {
-  score: "Your score",
-  start: "Start date",
-  title: "Title",
-  updated: "Last updated",
-};
-
-const SORT_KEYS: SortKey[] = ["updated", "title", "score", "start"];
-
-const sorters: Record<SortKey, (a: LibraryEntry, b: LibraryEntry) => number> = {
-  score: (a, b) => b.score - a.score,
-  start: (a, b) => (b.anime.airedFrom ?? "").localeCompare(a.anime.airedFrom ?? ""),
-  title: (a, b) => a.anime.title.localeCompare(b.anime.title),
-  updated: (a, b) => b.updatedAt - a.updatedAt,
-};
 
 const styles = StyleSheet.create({
   screen: { backgroundColor: colors.background, flex: 1 },
@@ -134,7 +117,7 @@ const StatusList = ({ status, entries, refreshing, onRefresh, onMore }: StatusLi
 
 const HomeScreen = () => {
   const all = useEntries();
-  const { titleLanguage: language, homeSort: sort } = useSettings();
+  const { titleLanguage: language, homeSort: sort, homeSortReversed: reversed } = useSettings();
   const openMenu = useSideMenu((state) => state.setOpen);
   const [tab, setTab] = useState<WatchStatus>("watching");
   const [sortOpen, setSortOpen] = useState(false);
@@ -164,11 +147,12 @@ const HomeScreen = () => {
     for (const entry of all) {
       result[entry.status].push(entry);
     }
+    const sorter = homeSorter(sort, reversed);
     for (const status of WATCH_STATUSES) {
-      result[status].sort(sorters[sort]);
+      result[status].sort(sorter);
     }
     return result;
-  }, [all, sort]);
+  }, [all, reversed, sort]);
 
   return (
     <View style={styles.screen}>
@@ -230,13 +214,26 @@ const HomeScreen = () => {
         value={tab}
       />
       <OptionsSheet
-        items={SORT_KEYS.map((key) => ({
-          icon: sort === key ? "radio-button-on" : "radio-button-off",
-          label: SORT_LABELS[key],
-          onPress: () => {
-            library.setSettings({ homeSort: key });
-          },
-        }))}
+        items={[
+          ...HOME_SORT_KEYS.map((key) => ({
+            icon: sort === key ? ("radio-button-on" as const) : ("radio-button-off" as const),
+            label: HOME_SORTS[key].label,
+            onPress: () => {
+              // Each starts the way it is usually read: choosing the current one again changes nothing.
+              if (key !== sort) {
+                library.setSettings({ homeSort: key, homeSortReversed: false });
+              }
+            },
+          })),
+          ...HOME_SORTS[sort].directions.map((label, index) => ({
+            icon: reversed === (index === 1) ? ("radio-button-on" as const) : ("radio-button-off" as const),
+            label,
+            onPress: () => {
+              library.setSettings({ homeSortReversed: index === 1 });
+            },
+            separated: index === 0,
+          })),
+        ]}
         onClose={() => {
           setSortOpen(false);
         }}

@@ -11,6 +11,8 @@ export interface SearchFilters {
   status?: AiringStatus;
   year?: number;
   sort?: SortOrder;
+  /** Only with a sort: the other way round. */
+  reversed?: boolean;
   genres: string[];
 }
 
@@ -27,10 +29,18 @@ const STATUSES: ChipOption<AiringStatus>[] = [
   { label: "Not yet aired", value: "upcoming" },
 ];
 
+/** What each sort's usual direction and the other one are called. */
+const DIRECTIONS: Record<SortOrder, readonly [string, string]> = {
+  popularity: ["Most popular first", "Least popular first"],
+  score: ["Highest first", "Lowest first"],
+  start_date: ["Newest first", "Oldest first"],
+  title: ["A to Z", "Z to A"],
+};
+
 const SORTS: ChipOption<SortOrder>[] = [
   { label: "Popularity", value: "popularity" },
-  { label: "Score", value: "score" },
-  { label: "Newest", value: "start_date" },
+  { label: "Rating", value: "score" },
+  { label: "Start date", value: "start_date" },
   { label: "Title", value: "title" },
 ];
 
@@ -72,11 +82,21 @@ export const FilterChips = ({ value, onChange, genres }: FilterChipsProps) => (
     <ChipRow
       label="Sort"
       onToggle={(sort) => {
-        onChange({ ...value, sort: toggleSingle(value.sort, sort) });
+        onChange({ ...value, reversed: undefined, sort: toggleSingle(value.sort, sort) });
       }}
       options={SORTS}
       selected={asList(value.sort)}
     />
+    {value.sort === undefined ? null : (
+      <ChipRow
+        label="Order"
+        onToggle={(index) => {
+          onChange({ ...value, reversed: index === 1 ? true : undefined });
+        }}
+        options={DIRECTIONS[value.sort].map((label, index) => ({ label, value: index }))}
+        selected={[value.reversed === true ? 1 : 0]}
+      />
+    )}
     <ChipRow
       label="Format"
       onToggle={(format) => {

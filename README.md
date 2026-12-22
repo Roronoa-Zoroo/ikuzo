@@ -14,7 +14,7 @@ These are test builds, signed with a debug key. There is no iOS download yet; yo
 
 ## Features
 
-- **Lists:** Watching, Plan to watch, On hold, Completed and Dropped, with +1 episode, scores, filter and sort
+- **Lists:** Watching, Plan to watch, On hold, Completed and Dropped, with +1 episode, scores, and sorting by rating, your score, title or date, either way round
 - **Calendar:** your airing shows with live countdowns, plus the full weekly schedule
 - **Episode notifications:** local reminders when new episodes air, with no server involved
 - **Discover:** the current season, airing now, most popular, upcoming, top rated, top movies and a random pick
