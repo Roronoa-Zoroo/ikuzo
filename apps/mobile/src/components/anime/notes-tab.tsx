@@ -51,6 +51,8 @@ const Field = ({ style, wrapper, ...props }: TextInputProps & { wrapper?: StyleP
       onPress={() => {
         input.current?.focus();
       }}
+      // On the view around it: Android ignores pointerEvents on the text field itself.
+      pointerEvents={typing ? "auto" : "box-only"}
       style={wrapper}
     >
       <TextInput
@@ -61,7 +63,6 @@ const Field = ({ style, wrapper, ...props }: TextInputProps & { wrapper?: StyleP
         onFocus={() => {
           setTyping(true);
         }}
-        pointerEvents={typing ? "auto" : "none"}
         ref={input}
         style={[styles.input, style]}
       />
