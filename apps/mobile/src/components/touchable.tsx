@@ -1,62 +1,87 @@
-import { createContext, use } from "react";
-import { Pressable } from "react-native";
+import type { ReactNode } from "react";
+import { Pressable, StyleSheet } from "react-native";
 import type { PressableProps, StyleProp, ViewStyle } from "react-native";
-import { Touchable as NativeTouchable } from "react-native-gesture-handler";
-import type { TouchableProps as NativeTouchableProps } from "react-native-gesture-handler";
+import Animated, {
+  createAnimatedComponent,
+  useAnimatedStyle,
+  useSharedValue,
+  withDelay,
+  withSequence,
+  withTiming,
+} from "react-native-reanimated";
 
-import { duration, PRESSED_SCALE } from "@/lib/motion";
-import { colors } from "@/lib/theme";
+import { duration, easing, PRESSED_SCALE } from "@/lib/motion";
+import { colors, radius } from "@/lib/theme";
 
-interface TouchableProps extends Pick<
-  PressableProps,
-  | "accessibilityHint"
-  | "accessibilityLabel"
-  | "accessibilityRole"
-  | "accessibilityState"
-  | "children"
-  | "hitSlop"
-  | "onLayout"
-  | "onTouchStart"
-> {
-  children?: NativeTouchableProps["children"];
-  disabled?: boolean;
-  hitSlop?: number;
-  onPress?: () => void;
+const AnimatedPressable = createAnimatedComponent(Pressable);
+
+/** Android's own wait before a touch on a list counts as a press: until then it may be a scroll. */
+const PRESS_DELAY_MS = 100;
+/** A held card stops looking pressed after this long. It still opens when the finger lifts. */
+const LONGEST_PRESS_MS = 1500;
+
+const press = { duration: duration.press, easing: easing.standard };
+
+const styles = StyleSheet.create({
+  light: { ...StyleSheet.absoluteFill, backgroundColor: colors.ripple, borderRadius: radius.sm },
+});
+
+interface TouchableProps extends Omit<PressableProps, "children" | "onPressIn" | "onPressOut" | "style"> {
+  children?: ReactNode;
   style?: StyleProp<ViewStyle>;
-  /** A card: shrinks a little while pressed. Buttons only ripple. */
-  card?: keyof typeof PRESSED_SCALE;
   /** Ripple spreads outside the bounds (icon buttons). */
   borderless?: boolean;
 }
 
-/** Whether a button sits on a card, which is a button itself. */
-const OnCard = createContext(false);
+interface CardProps extends Omit<TouchableProps, "borderless"> {
+  card: keyof typeof PRESSED_SCALE;
+}
 
 /**
- * Pressable with Android's native ripple (what anYme's Material cards used).
- *
- * Cards, and buttons on them, are native buttons from Gesture Handler: Android itself decides when
- * they are pressed. It waits a moment when a finger lands on a list, so rows do not light up while
- * you scroll, and always ends a press. A Pressable is told by JavaScript, and a row could stay lit
- * after a scroll or swipe had taken the finger over. Both kinds do not mix: a press on a Pressable
- * inside a native button would press both.
+ * A card lights up and shrinks a little while pressed. Both follow one value on the UI thread, which
+ * always returns to 0 by itself: a card cannot stay lit, even if the end of a touch is never
+ * reported. (Android's ripple is switched on and off by separate calls, and could.)
  */
-export const Touchable = ({ card, borderless = false, disabled = false, style, ...props }: TouchableProps) => {
-  const onCard = use(OnCard);
-  const ripple = { borderless, color: colors.ripple, foreground: !borderless };
-  if (card === undefined && !onCard) {
-    return <Pressable android_ripple={ripple} disabled={disabled} style={style} {...props} />;
-  }
+const Card = ({ card, children, style, ...props }: CardProps) => {
+  const pressed = useSharedValue(0);
+  const smallest = PRESSED_SCALE[card];
+  const cardStyle = useAnimatedStyle(() => ({ transform: [{ scale: 1 - (1 - smallest) * pressed.value }] }));
+  const lightStyle = useAnimatedStyle(() => ({ opacity: pressed.value }));
+
   return (
-    <OnCard value>
-      <NativeTouchable
-        activeScale={card === undefined ? 1 : PRESSED_SCALE[card]}
-        androidRipple={ripple}
-        animationDuration={duration.press}
-        disabled={disabled}
-        style={style}
-        {...props}
-      />
-    </OnCard>
+    <AnimatedPressable
+      onPressIn={() => {
+        pressed.set(withSequence(withTiming(1, press), withDelay(LONGEST_PRESS_MS, withTiming(0, press))));
+      }}
+      onPressOut={() => {
+        pressed.set(withTiming(0, press));
+      }}
+      style={[style, cardStyle]}
+      unstable_pressDelay={PRESS_DELAY_MS}
+      {...props}
+    >
+      {children}
+      <Animated.View pointerEvents="none" style={[styles.light, lightStyle]} />
+    </AnimatedPressable>
   );
 };
+
+/**
+ * Pressable with Android's native ripple (what anYme's Material buttons used), or, with `card`, one
+ * for a whole card.
+ */
+export const Touchable = ({
+  card,
+  borderless = false,
+  style,
+  ...props
+}: TouchableProps & { card?: keyof typeof PRESSED_SCALE }) =>
+  card === undefined ? (
+    <Pressable
+      android_ripple={{ borderless, color: colors.ripple, foreground: !borderless }}
+      style={style}
+      {...props}
+    />
+  ) : (
+    <Card card={card} style={style} {...props} />
+  );

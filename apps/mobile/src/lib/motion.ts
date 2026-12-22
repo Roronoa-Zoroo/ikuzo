@@ -48,7 +48,7 @@ export const easing = {
 } as const;
 
 /**
- * How far a pressed card shrinks: barely, the ripple does the rest. A row is as wide as the screen, so
+ * How far a pressed card shrinks: barely, lighting up does the rest. A row is as wide as the screen, so
  * the same share moves its edges much further than those of a small poster.
  */
 export const PRESSED_SCALE = { row: 0.99, tile: 0.98 } as const;

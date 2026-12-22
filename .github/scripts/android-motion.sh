@@ -190,12 +190,7 @@ play() {
   # A long list.
   open "browse/popular"
   sleep "$LOAD"
-  frames_reset
-  for _ in 1 2 3; do drag 5 8 5 2 120; sleep 0.8; done
-  for _ in 1 2; do drag 5 2 5 8 120; sleep 0.8; done
-  frames "long list scrolls"
-
-  # A row of it: its poster and title fly to the show's page, and back.
+  # The poster and title of a row fly to the show's page, and back.
   if tap_on "Shingeki no Kyojin"; then
     frames "card opens its page"
     sleep 1
@@ -207,6 +202,11 @@ play() {
       FAILED=1
     fi
   fi
+
+  frames_reset
+  for _ in 1 2 3; do drag 5 8 5 2 120; sleep 0.8; done
+  for _ in 1 2; do drag 5 2 5 8 120; sleep 0.8; done
+  frames "long list scrolls"
 }
 
 echo "Cold start (ms)" >> "$REPORT"

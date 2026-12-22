@@ -11,7 +11,7 @@ Ikuzo's animations are based on the original anYme app. Where anYme's timing mad
 | Bars sliding out | `slide_out_to_bottom`, 500 ms, anticipate (tension 0.8) | Same curve, `Easing.back(0.8)`: 200 ms for the sheet, 240 ms for the bar |
 | Side menu and options | `MaterialDrawer` (DrawerLayout slide + scrim) | Slides in from the side over 250 ms and out over 180 ms; the scrim fades with it |
 | Lists | `RecyclerView` default item animator: 120 ms fades, 250 ms moves | No row animation: rows are recycled, so a mount animation would replay while scrolling |
-| Cards and buttons | Material ripple, card press 120 ms | Native ripple; cards also shrink by 1–2 % |
+| Cards and buttons | Material ripple, card press 120 ms | Buttons: native ripple. Cards light up and shrink by 1–2 % (120 ms) |
 | Opening a show from a card | None | The poster and title fly from the card to their places on the page (320 ms) while the page fades in, and fly back when you close it (`lib/flight.ts`). Without a card (a notification, a link) Android's own transition plays |
 | Full-screen poster |  | Pinch or double-tap to zoom; the picture eases back (250 ms) if it is dragged past its own edge |
 | Favourite heart | `MaterialFavoriteButton`, 300 ms bounce | 300 ms bounce |
@@ -26,5 +26,5 @@ The tokens live in `apps/mobile/src/lib/motion.ts`. Every animation is skipped w
 - Whether a drag is a swipe or a scroll is decided by its angle alone. Thumbs move in arcs: with a fixed distance to cross, tilted and quick swipes get lost.
 - `.github/scripts/android-swipes.py` counts how many tilted, short, quick and repeated swipes change the tab, on Home and on a show's page. The build fails when they get lost.
 - `.github/scripts/android-motion.sh` plays the animations on the CI emulator, writes how long each frame took (`motion.txt`) and records the screen (`motion.mp4`). Both are in the build's `test-motion` artifact. The emulator has no real graphics chip, so compare the numbers between builds, not with a phone.
-- Cards are native buttons from Gesture Handler (`components/touchable.tsx`): Android decides when they are pressed, so rows do not light up under a finger that scrolls. `android-swipes.py` checks that too.
+- A card waits 100 ms before it looks pressed, so rows do not light up under a finger that scrolls, and always stops by itself (`components/touchable.tsx`). `android-swipes.py` checks both. Gesture Handler's native buttons are no alternative: on lists a swipe may interrupt (`inPager`), they are not cancelled by scrolling, so a scroll opened shows.
 - Rows that scroll sideways inside a show's page are Gesture Handler lists. With React Native's own list, a quick flick on a row changes tabs instead.
