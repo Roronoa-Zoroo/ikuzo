@@ -14,14 +14,12 @@ export const duration = {
   crossfade: 180,
   /** Images fading in once loaded */
   image: 250,
-  /** List item add/remove (RecyclerView DefaultItemAnimator) */
-  itemFade: 120,
   /** List item moving into place */
   itemMove: 250,
   /** Side menu and option panels */
   panel: 250,
-  /** Popup menus and backdrops (popup_enter / popup_exit) */
-  popup: 150,
+  /** Side menu and option panels leaving: quicker, because you are already on to the next thing */
+  panelOut: 180,
   /** Pressed state of cards and buttons (mtrl_card_anim_duration_ms) */
   press: 120,
   /** Bottom sheets: the same overshoot curve, shortened so a sheet feels responsive */
@@ -39,8 +37,6 @@ export const duration = {
 export const easing = {
   /** slide_out: pull back a little, then leave */
   anticipate: Easing.back(TENSION),
-  /** popup fades: decelerate with factor 1.5 */
-  decelerate: Easing.out(Easing.poly(3)),
   /** slide_in: overshoot a little past the end, then settle */
   overshoot: Easing.out(Easing.back(TENSION)),
   /** Material standard curve for everything else */
@@ -49,3 +45,10 @@ export const easing = {
 
 /** How far a pressed card shrinks: just enough to feel physical. */
 export const PRESSED_SCALE = 0.97;
+
+/**
+ * How long a finger rests on a card before the card reacts. Every scroll starts with a finger on
+ * some card: Android waits too (its "tap timeout"), so cards do not shrink and ripple while you
+ * scroll. A quick tap still shows the whole press, on release.
+ */
+export const PRESS_DELAY_MS = 60;

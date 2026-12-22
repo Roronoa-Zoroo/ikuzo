@@ -83,7 +83,7 @@ const FavoritesScreen = () => {
               onPress={() => {
                 openAnime(item.anime);
               }}
-              onPressIn={() => {
+              onTouchStart={() => {
                 loadSavedAnime(item.anime);
               }}
               title={displayTitle(item.anime, language)}

@@ -2,7 +2,7 @@ import { Pressable } from "react-native";
 import type { PressableProps, StyleProp, ViewStyle } from "react-native";
 import { createAnimatedComponent, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 
-import { duration, easing, PRESSED_SCALE } from "@/lib/motion";
+import { duration, easing, PRESS_DELAY_MS, PRESSED_SCALE } from "@/lib/motion";
 import { colors } from "@/lib/theme";
 
 const AnimatedPressable = createAnimatedComponent(Pressable);
@@ -32,6 +32,7 @@ const ScalingTouchable = ({ style, borderless = false, onPressIn, onPressOut, ..
         onPressOut?.(event);
       }}
       style={[style, animatedStyle]}
+      unstable_pressDelay={PRESS_DELAY_MS}
       {...props}
     />
   );

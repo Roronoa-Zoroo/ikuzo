@@ -1,6 +1,7 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { StyleSheet, View } from "react-native";
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
+import type { SharedValue } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
 import { create } from "zustand";
@@ -20,15 +21,15 @@ interface ToastMessage {
 interface ToastState {
   current?: ToastMessage;
   show: (text: string, action?: ToastMessage["action"]) => void;
-  /** Hides the bar; with an id, only if that message is still the one showing. */
-  hide: (id?: number) => void;
+  /** Removes a message, if it is still the one showing. */
+  hide: (id: number) => void;
 }
 
 let nextId = 1;
 
 export const useToast = create<ToastState>()((set) => ({
   hide: (id) => {
-    set((state) => (id === undefined || state.current?.id === id ? { current: undefined } : state));
+    set((state) => (state.current?.id === id ? { current: undefined } : state));
   },
   show: (text, action) => {
     nextId += 1;
@@ -68,6 +69,18 @@ const styles = StyleSheet.create({
   text: { flex: 1, paddingVertical: spacing.sm },
 });
 
+/** Slides the bar out, then removes the message, unless a newer one took over meanwhile. */
+const slideAway = (progress: SharedValue<number>, id: number): void => {
+  progress.set(
+    withTiming(0, { duration: duration.slideOut, easing: easing.anticipate }, (finished) => {
+      "worklet";
+      if (finished === true) {
+        scheduleOnRN(hideToast, id);
+      }
+    })
+  );
+};
+
 /**
  * Confirmation bar ("Episode 5 watched · Undo"). Slides in with anYme's overshoot
  * curve and out with its anticipate curve, both shorter than anYme's (lib/motion.ts).
@@ -76,6 +89,8 @@ export const ToastHost = () => {
   const insets = useSafeAreaInsets();
   const message = useToast((state) => state.current);
   const progress = useSharedValue(0);
+  /** The message whose button was pressed, so a second tap while the bar leaves does nothing. */
+  const used = useRef(0);
 
   useEffect(() => {
     if (message === undefined) {
@@ -83,20 +98,13 @@ export const ToastHost = () => {
         // Nothing is showing, so there is no timer to clear.
       };
     }
-    progress.set(0);
+    // From wherever the bar is: a new message takes over a bar that is already showing (+1, +1),
+    // instead of dropping it and sliding it in again.
     progress.set(withTiming(1, { duration: duration.slideIn, easing: easing.overshoot }));
     const { id } = message;
     const timer = setTimeout(
       () => {
-        progress.set(
-          withTiming(0, { duration: duration.slideOut, easing: easing.anticipate }, (finished) => {
-            "worklet";
-            // Unmount once it has slid away, unless a newer message replaced it meanwhile.
-            if (finished === true) {
-              scheduleOnRN(hideToast, id);
-            }
-          })
-        );
+        slideAway(progress, id);
       },
       message.action === undefined ? VISIBLE_MS : ACTION_VISIBLE_MS
     );
@@ -128,8 +136,12 @@ export const ToastHost = () => {
           <Touchable
             accessibilityRole="button"
             onPress={() => {
-              // Hidden first: the action may show a message of its own.
-              hideToast(message.id);
+              if (used.current === message.id) {
+                return;
+              }
+              used.current = message.id;
+              // Leaving first: if the action shows a message of its own, that one stops it.
+              slideAway(progress, message.id);
               message.action?.onPress();
             }}
             style={styles.button}

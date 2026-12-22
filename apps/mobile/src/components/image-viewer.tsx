@@ -1,5 +1,5 @@
 import { Image } from "expo-image";
-import { Modal, StyleSheet, View } from "react-native";
+import { Modal, StyleSheet, useWindowDimensions, View } from "react-native";
 import {
   GestureDetector,
   GestureHandlerRootView,
@@ -12,7 +12,7 @@ import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-na
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
 
-import { duration } from "@/lib/motion";
+import { duration, easing } from "@/lib/motion";
 
 import { IconButton } from "./header";
 
@@ -27,6 +27,15 @@ const DOUBLE_TAP_SCALE = 2.5;
 /** Dragging an unzoomed picture this far up or down closes the viewer. */
 const CLOSE_DISTANCE = 120;
 
+/** The picture easing into place after a gesture. */
+const SETTLE = { duration: duration.itemMove, easing: easing.standard } as const;
+
+/** `value`, kept within `limit` of the middle. */
+const clamp = (value: number, limit: number): number => {
+  "worklet";
+  return Math.min(limit, Math.max(-limit, value));
+};
+
 const styles = StyleSheet.create({
   close: { left: 8, position: "absolute" },
   image: { height: "100%", width: "100%" },
@@ -36,6 +45,7 @@ const styles = StyleSheet.create({
 /** Full-screen picture: pinch or double-tap to zoom, drag to look around, swipe down to close. */
 const Viewer = ({ uri, onClose }: { uri?: string; onClose: () => void }) => {
   const insets = useSafeAreaInsets();
+  const { width, height } = useWindowDimensions();
   const scale = useSharedValue(1);
   const savedScale = useSharedValue(1);
   const x = useSharedValue(0);
@@ -46,14 +56,16 @@ const Viewer = ({ uri, onClose }: { uri?: string; onClose: () => void }) => {
   const pinch = usePinchGesture({
     onDeactivate: () => {
       "worklet";
-      if (scale.value <= 1) {
-        scale.set(withTiming(1));
-        x.set(withTiming(0));
-        y.set(withTiming(0));
-        savedX.set(0);
-        savedY.set(0);
+      const zoom = Math.max(1, scale.value);
+      savedScale.set(zoom);
+      if (scale.value < 1) {
+        scale.set(withTiming(1, SETTLE));
       }
-      savedScale.set(Math.max(1, scale.value));
+      // Zooming out can leave the picture off to one side: bring its edge back to the screen's.
+      savedX.set(clamp(x.value, (width * (zoom - 1)) / 2));
+      savedY.set(clamp(y.value, (height * (zoom - 1)) / 2));
+      x.set(withTiming(savedX.value, SETTLE));
+      y.set(withTiming(savedY.value, SETTLE));
     },
     onUpdate: (event) => {
       "worklet";
@@ -64,20 +76,24 @@ const Viewer = ({ uri, onClose }: { uri?: string; onClose: () => void }) => {
   const pan = usePanGesture({
     onDeactivate: (event) => {
       "worklet";
-      if (savedScale.value > 1) {
-        savedX.set(x.value);
-        savedY.set(y.value);
+      // The live scale, not the saved one: a first pinch moves the picture too, and must not close it.
+      if (scale.value > 1) {
+        // No further than the picture's own edge, so it cannot be dragged out of sight.
+        savedX.set(clamp(x.value, (width * (scale.value - 1)) / 2));
+        savedY.set(clamp(y.value, (height * (scale.value - 1)) / 2));
+        x.set(withTiming(savedX.value, SETTLE));
+        y.set(withTiming(savedY.value, SETTLE));
         return;
       }
       if (Math.abs(event.translationY) > CLOSE_DISTANCE) {
         scheduleOnRN(onClose);
         return;
       }
-      y.set(withTiming(0));
+      y.set(withTiming(0, SETTLE));
     },
     onUpdate: (event) => {
       "worklet";
-      if (savedScale.value > 1) {
+      if (scale.value > 1) {
         x.set(savedX.value + event.translationX);
         y.set(savedY.value + event.translationY);
       } else {
@@ -91,10 +107,10 @@ const Viewer = ({ uri, onClose }: { uri?: string; onClose: () => void }) => {
     onActivate: () => {
       "worklet";
       const next = savedScale.value > 1 ? 1 : DOUBLE_TAP_SCALE;
-      scale.set(withTiming(next));
+      scale.set(withTiming(next, SETTLE));
       savedScale.set(next);
-      x.set(withTiming(0));
-      y.set(withTiming(0));
+      x.set(withTiming(0, SETTLE));
+      y.set(withTiming(0, SETTLE));
       savedX.set(0);
       savedY.set(0);
     },
@@ -103,7 +119,7 @@ const Viewer = ({ uri, onClose }: { uri?: string; onClose: () => void }) => {
   const gesture = useSimultaneousGestures(pinch, pan, doubleTap);
 
   const imageStyle = useAnimatedStyle(() => ({
-    opacity: savedScale.value > 1 ? 1 : 1 - Math.min(0.6, Math.abs(y.value) / (CLOSE_DISTANCE * 3)),
+    opacity: scale.value > 1 ? 1 : 1 - Math.min(0.6, Math.abs(y.value) / (CLOSE_DISTANCE * 3)),
     transform: [{ translateX: x.value }, { translateY: y.value }, { scale: scale.value }],
   }));
 

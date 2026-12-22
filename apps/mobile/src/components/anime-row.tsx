@@ -101,7 +101,7 @@ export const AnimeRow = ({
       accessibilityRole="button"
       onPress={onPress}
       // Reads the show's saved page from disk while the finger is still down (see loadSavedAnime).
-      onPressIn={() => {
+      onTouchStart={() => {
         loadSavedAnime(anime);
       }}
       scaleOnPress

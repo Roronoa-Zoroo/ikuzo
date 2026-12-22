@@ -16,7 +16,7 @@ interface PosterTileProps {
   image?: string;
   onPress: () => void;
   /** Runs as soon as a finger touches the tile, before the tap completes (to start loading). */
-  onPressIn?: () => void;
+  onTouchStart?: () => void;
   width?: number;
   /** Heart toggle in the corner (favourite characters). */
   favorite?: { active: boolean; onToggle: () => void };
@@ -70,7 +70,7 @@ export const PosterTile = ({
   subtitle,
   image,
   onPress,
-  onPressIn,
+  onTouchStart,
   width = DEFAULT_WIDTH,
   favorite,
 }: PosterTileProps) => (
@@ -78,7 +78,7 @@ export const PosterTile = ({
     accessibilityLabel={title}
     accessibilityRole="button"
     onPress={onPress}
-    onPressIn={onPressIn}
+    onTouchStart={onTouchStart}
     scaleOnPress
     style={{ width }}
   >

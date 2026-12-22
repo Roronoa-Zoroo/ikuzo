@@ -20,6 +20,9 @@ interface AnimeCarouselProps {
   onViewAll?: () => void;
 }
 
+/** Tiles a carousel draws at once: a phone's width, and a bit. */
+export const CAROUSEL_FIRST_TILES = 4;
+
 const styles = StyleSheet.create({
   row: { gap: spacing.md, paddingHorizontal: spacing.lg },
   status: { paddingHorizontal: spacing.lg },
@@ -45,6 +48,8 @@ export const AnimeCarousel = ({ title, items, loading = false, error, onViewAll 
         contentContainerStyle={styles.row}
         data={items ?? []}
         horizontal
+        // Only what fits on the screen is drawn first; the rest follows a moment later.
+        initialNumToRender={CAROUSEL_FIRST_TILES}
         keyExtractor={animeKey}
         renderItem={({ item }) => (
           <PosterTile
@@ -52,7 +57,7 @@ export const AnimeCarousel = ({ title, items, loading = false, error, onViewAll 
             onPress={() => {
               openAnime(item);
             }}
-            onPressIn={() => {
+            onTouchStart={() => {
               loadSavedAnime(item);
             }}
             subtitle={[item.format === "Unknown" ? undefined : item.format, item.score?.toFixed(1)]

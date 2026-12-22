@@ -1,5 +1,5 @@
 import type { AnimeDetail } from "@ikuzo/anime/types";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
 
 import { MaterialIcon } from "@/components/material-icon";
@@ -9,6 +9,7 @@ import { describeError, ErrorState } from "@/components/states";
 import { AppText } from "@/components/text";
 import { Touchable } from "@/components/touchable";
 import { openLink, youtubeSearchUrl } from "@/lib/links";
+import { duration } from "@/lib/motion";
 import { useAnimeStats, useEpisodes, useReviews, useThemes } from "@/lib/queries";
 import { colors, radius, spacing } from "@/lib/theme";
 
@@ -244,8 +245,26 @@ export const SongsTab = ({ anime }: { anime: AnimeDetail }) => {
 /** Rows drawn at first and per "Show more": a thousand-episode show would freeze the page otherwise. */
 const EPISODES_PER_STEP = 100;
 
+/** Rows drawn while the tab slides in: more than fit on the screen, quick enough to start at once. */
+const EPISODES_WHILE_SLIDING = 15;
+
+/** The rest of a long list waits until the tab has slid in, so the slide starts at once and stays smooth. */
+const useSlidIn = (): boolean => {
+  const [slidIn, setSlidIn] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setSlidIn(true);
+    }, duration.itemMove);
+    return () => {
+      clearTimeout(timer);
+    };
+  }, []);
+  return slidIn;
+};
+
 export const EpisodesTab = ({ anime }: { anime: AnimeDetail }) => {
   const episodes = useEpisodes(anime);
+  const slidIn = useSlidIn();
   const [shown, setShown] = useState(EPISODES_PER_STEP);
   if (episodes.isPending) {
     return (
@@ -281,7 +300,7 @@ export const EpisodesTab = ({ anime }: { anime: AnimeDetail }) => {
         }}
         title={`Episodes (${list.length})`}
       >
-        {list.slice(0, shown).map((episode) => (
+        {list.slice(0, slidIn ? shown : EPISODES_WHILE_SLIDING).map((episode) => (
           <View key={episode.key} style={styles.episode}>
             <AppText style={styles.episodeNumber} variant="label">
               {episode.number}
@@ -303,7 +322,7 @@ export const EpisodesTab = ({ anime }: { anime: AnimeDetail }) => {
           </View>
         ))}
       </Section>
-      {list.length > shown ? (
+      {slidIn && list.length > shown ? (
         <Touchable
           accessibilityRole="button"
           onPress={() => {

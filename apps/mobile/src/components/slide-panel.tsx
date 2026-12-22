@@ -29,8 +29,8 @@ interface Timing {
 /** Side panels slide like DrawerLayout; bottom sheets use anYme's overshoot/anticipate pair. */
 const TIMINGS: Record<PanelEdge, Timing> = {
   bottom: { in: duration.sheetIn, inEasing: easing.overshoot, out: duration.sheetOut, outEasing: easing.anticipate },
-  left: { in: duration.panel, inEasing: easing.standard, out: duration.panel, outEasing: easing.standard },
-  right: { in: duration.panel, inEasing: easing.standard, out: duration.panel, outEasing: easing.standard },
+  left: { in: duration.panel, inEasing: easing.standard, out: duration.panelOut, outEasing: easing.standard },
+  right: { in: duration.panel, inEasing: easing.standard, out: duration.panelOut, outEasing: easing.standard },
 };
 
 const OVERSHOOT_ROOM = 48;

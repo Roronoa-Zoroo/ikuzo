@@ -5,7 +5,7 @@ import type { AnimeDetail } from "@ikuzo/anime/types";
 import { useState } from "react";
 import { Alert, FlatList, StyleSheet, View } from "react-native";
 
-import { AnimeCarousel } from "@/components/anime-carousel";
+import { AnimeCarousel, CAROUSEL_FIRST_TILES } from "@/components/anime-carousel";
 import { MaterialIcon } from "@/components/material-icon";
 import type { IconName } from "@/components/material-icon";
 import { PosterTile } from "@/components/poster-tile";
@@ -24,7 +24,6 @@ import { loadSavedAnime, useCharacters, useRecommendations } from "@/lib/queries
 import { animeKey, characterKey, library, useFavoriteCharacters } from "@/lib/store";
 import type { LibraryEntry, WatchStatus } from "@/lib/store";
 import { colors, radius, spacing } from "@/lib/theme";
-import { useAfterTransition } from "@/lib/use-after-transition";
 import { useNow } from "@/lib/use-now";
 
 /** anYme's compact status words for the stat row. */
@@ -393,6 +392,7 @@ const Characters = ({ anime }: { anime: AnimeDetail }) => {
         contentContainerStyle={styles.carousel}
         data={characters.data?.slice(0, CHARACTER_PREVIEW) ?? []}
         horizontal
+        initialNumToRender={CAROUSEL_FIRST_TILES}
         keyExtractor={(character) => String(character.id)}
         renderItem={({ item }) => (
           <PosterTile
@@ -444,6 +444,7 @@ const Related = ({ anime, partial }: { anime: AnimeDetail; partial: boolean }) =
         contentContainerStyle={styles.carousel}
         data={items}
         horizontal
+        initialNumToRender={CAROUSEL_FIRST_TILES}
         keyExtractor={(item) => `${item.relation}-${item.id}`}
         renderItem={({ item }) => (
           <PosterTile
@@ -451,7 +452,7 @@ const Related = ({ anime, partial }: { anime: AnimeDetail; partial: boolean }) =
             onPress={() => {
               openAnime({ id: item.id, source: anime.source });
             }}
-            onPressIn={() => {
+            onTouchStart={() => {
               loadSavedAnime({ id: item.id, source: anime.source });
             }}
             subtitle={item.relation}
@@ -489,35 +490,37 @@ export const MainTab = ({
   entry,
   bookmarked,
   partial,
-}: ShowProps & { bookmarked: boolean; partial: boolean }) => {
-  // Carousels wait until the slide-in is over, so the animation is not competing with them.
-  const settled = useAfterTransition();
-  return (
-    <View style={styles.tab}>
-      <ListControls anime={anime} bookmarked={bookmarked} entry={entry} />
-      <NextEpisodeCard anime={anime} entry={entry} />
-      <Info anime={anime} />
-      {anime.genres.length === 0 ? null : (
-        <Section title="Genres">
-          <View style={styles.genres}>
-            {anime.genres.map((genre) => (
-              <View key={genre} style={styles.genre}>
-                <AppText variant="caption">{genre}</AppText>
-              </View>
-            ))}
-          </View>
-        </Section>
-      )}
-      <Synopsis partial={partial} text={anime.synopsis} />
-      {settled ? (
-        <>
-          <Characters anime={anime} />
-          <Related anime={anime} partial={partial} />
-          <Recommendations anime={anime} />
-        </>
-      ) : (
-        <LowerPlaceholder />
-      )}
-    </View>
-  );
-};
+  settled,
+}: ShowProps & {
+  bookmarked: boolean;
+  partial: boolean;
+  /** The screen has finished sliding in. The carousels wait for it, so they do not slow it down. */
+  settled: boolean;
+}) => (
+  <View style={styles.tab}>
+    <ListControls anime={anime} bookmarked={bookmarked} entry={entry} />
+    <NextEpisodeCard anime={anime} entry={entry} />
+    <Info anime={anime} />
+    {anime.genres.length === 0 ? null : (
+      <Section title="Genres">
+        <View style={styles.genres}>
+          {anime.genres.map((genre) => (
+            <View key={genre} style={styles.genre}>
+              <AppText variant="caption">{genre}</AppText>
+            </View>
+          ))}
+        </View>
+      </Section>
+    )}
+    <Synopsis partial={partial} text={anime.synopsis} />
+    {settled ? (
+      <>
+        <Characters anime={anime} />
+        <Related anime={anime} partial={partial} />
+        <Recommendations anime={anime} />
+      </>
+    ) : (
+      <LowerPlaceholder />
+    )}
+  </View>
+);
