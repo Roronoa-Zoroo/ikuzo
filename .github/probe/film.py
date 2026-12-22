@@ -5,6 +5,12 @@ def sh(c): return subprocess.run(["adb","shell",c],capture_output=True).stdout.d
 def here():
     sh("uiautomator dump /sdcard/u.xml"); return "Open menu" in sh("cat /sdcard/u.xml")
 sh(f"am start -W -a android.intent.action.VIEW -d ikuzo://calendar {PKG}"); time.sleep(12)
+import re
+for day in ("TUESDAY", "THURSDAY"):
+    sh("uiautomator dump /sdcard/u.xml")
+    m = re.search(r'text="%s"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"' % day, sh("cat /sdcard/u.xml"), re.I)
+    print(day, m and m.groups(), flush=True)
+    if m: a, b, c, d = map(int, m.groups()); sh(f"input tap {(a+c)//2} {(b+d)//2}"); time.sleep(3)
 for name, y0, y1 in (("down", 224, 544), ("up", 544, 224), ("a tap", 384, 384), ("a sloppy tap", 384, 392)):
     opened = 0
     for i in range(5):
