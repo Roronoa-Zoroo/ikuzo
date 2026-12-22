@@ -205,6 +205,17 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
+      # Google's download breaks off now and then, which would fail the whole build.
+      - name: Download Android for the emulator
+        run: |
+          for TRY in 1 2 3; do
+            yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install \
+              emulator platform-tools "platforms;android-34" "system-images;android-34;google_apis;x86_64" > /dev/null && exit 0
+            echo "::warning::Download $TRY failed."
+            sleep 5
+          done
+          exit 1
+
       - name: Test on an emulator
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
