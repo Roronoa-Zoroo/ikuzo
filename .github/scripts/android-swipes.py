@@ -138,7 +138,10 @@ def count(screen, tabs, name, attempts, required, start=None):
         shell(command)
         time.sleep(SETTLE)
         after = current(tabs)
-        good += before is not None and after == before + change
+        if before is not None and after == before + change:
+            good += 1
+        else:
+            note(f"      missed: {command} went from tab {before} to {after}, expected {change:+}")
     note(f"{screen:5} {name:28} {good}/{len(attempts)}")
     # One miss may be the emulator's; more are the app's.
     if required and good < len(attempts) - 1:
