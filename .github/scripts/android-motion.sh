@@ -24,8 +24,8 @@ for SCALE in window_animation_scale transition_animation_scale animator_duration
 done
 adb logcat -c
 
-# Taps the first element whose text or accessibility label is exactly $1.
-tap_on() {
+# Finds the first element whose text or accessibility label is exactly $1; its middle goes in X and Y.
+find_on() {
   local BOUNDS
   for _ in 1 2 3; do
     adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
@@ -43,6 +43,10 @@ tap_on() {
   set -- $BOUNDS
   X=$((($1 + $3) / 2))
   Y=$((($2 + $4) / 2))
+}
+
+tap_on() {
+  find_on "$1" || return 1
   frames_reset
   adb shell input tap "$X" "$Y"
 }
@@ -77,14 +81,24 @@ back() {
   adb shell input keyevent KEYCODE_BACK
 }
 
+# Starts the app and prints how long Android took to show it.
+launch() {
+  adb shell am start -W -n "$PACKAGE/.MainActivity" | grep TotalTime
+}
+
 play() {
-  # Home and the bottom tabs.
-  adb shell input tap "$((WIDTH / 10))" "$TAB_Y"
-  sleep "$SETTLE"
-  frames_reset
-  for TAB in 1 2 3 4 0; do
-    adb shell input tap "$((WIDTH * (2 * TAB + 1) / 10))" "$TAB_Y"
-    sleep 0.6
+  # The same start every time: no list, nothing saved.
+  adb shell pm clear "$PACKAGE" > /dev/null
+  launch > /dev/null
+  sleep "$LOAD"
+
+  # Home and the bottom tabs, once to load them and once to measure.
+  for ROUND in load measure; do
+    frames_reset
+    for TAB in 1 2 3 4 0; do
+      adb shell input tap "$((WIDTH * (2 * TAB + 1) / 10))" "$TAB_Y"
+      if [ "$ROUND" = load ]; then sleep 2; else sleep 0.6; fi
+    done
   done
   frames "bottom tabs"
 
@@ -99,37 +113,69 @@ play() {
   drag 2 5 8 5 200
   sleep "$SETTLE"
 
-  # A show: page slide-in, tab swipes, a row that scrolls sideways, header while scrolling.
+  # A show, first from the network and then from its saved copy.
+  open "anime/anilist/21"
+  sleep "$LOAD"
+  back
+  sleep "$SETTLE"
   frames_reset
   open "anime/anilist/21"
   frames "show page opens"
+  sleep 2
+
+  # Its tabs, by swipe and by tap.
+  frames_reset
+  drag 8 8 2 8 250
+  frames "swipe to Episodes"
   sleep "$LOAD"
-  for STEP in Episodes Notes; do
-    frames_reset
-    drag 8 8 2 8 250
-    frames "swipe to $STEP"
-    sleep "$LOAD"
-  done
+  frames_reset
+  drag 8 8 2 8 250
+  frames "swipe to Notes"
+  find_on "New note"
   tap_on "EPISODES" && frames "tap to Episodes"
   tap_on "MAIN" && frames "tap to Main"
+
   frames_reset
   for _ in 1 2; do drag 5 8 5 3 150; sleep 0.7; done
   for _ in 1 2; do drag 5 3 5 8 150; sleep 0.7; done
   frames "show page scrolls"
 
-  # The update sheet, then the confirmation bar (twice: a second one replaces the first).
+  # A row of characters scrolls sideways without changing the tab.
+  drag 5 8 5 2 600
+  sleep 0.5
+  drag 5 8 5 4 600
+  sleep "$SETTLE"
+  if find_on "Characters"; then
+    frames_reset
+    adb shell input swipe "$((WIDTH * 8 / 10))" "$((Y + 90))" "$((WIDTH * 2 / 10))" "$((Y + 90))" 200
+    frames "characters row scrolls"
+    find_on "Characters"
+  fi
+  for _ in 1 2; do drag 5 3 5 8 150; sleep 0.7; done
+
+  # The poster, full screen and dragged down to close.
+  if tap_on "View poster"; then
+    frames "poster opens"
+    frames_reset
+    drag 5 4 5 8 200
+    frames "poster dragged away"
+  fi
+
+  # The update sheet, then the confirmation bar (a second one takes over the first).
   if tap_on "ADD TO LIST"; then
     frames "update sheet opens"
     tap_on "Watching"
+    drag 5 9 5 5 300
+    sleep "$SETTLE"
     tap_on "Save" && frames "update sheet closes"
+    if tap_on "Watched one more episode"; then
+      frames "confirmation bar"
+      frames_reset
+      adb shell input tap "$X" "$Y"
+      frames "second bar"
+      tap_on "UNDO" && frames "undo"
+    fi
   fi
-  back
-  sleep "$SETTLE"
-  for NTH in first second; do
-    tap_on "More options" && frames "options open ($NTH)"
-    tap_on "\+1 episode" && frames "confirmation bar ($NTH)"
-  done
-  tap_on "UNDO" && frames "undo"
 
   # A long list.
   open "browse/popular"
@@ -138,24 +184,13 @@ play() {
   for _ in 1 2 3; do drag 5 8 5 2 120; sleep 0.8; done
   for _ in 1 2; do drag 5 2 5 8 120; sleep 0.8; done
   frames "long list scrolls"
-  back
-  sleep "$SETTLE"
-
-  # Leave the list as it was, for the second round.
-  tap_on "More options"
-  sleep "$SETTLE"
-  tap_on "Delete anime"
-  sleep "$SETTLE"
-  tap_on "(REMOVE|Remove|DELETE|Delete)"
-  sleep "$SETTLE"
 }
 
 echo "Cold start (ms)" >> "$REPORT"
 for _ in 1 2 3; do
   adb shell am force-stop "$PACKAGE"
   sleep 2
-  adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER "$PACKAGE" \
-    | grep TotalTime >> "$REPORT"
+  launch >> "$REPORT"
   sleep "$LOAD"
 done
 
