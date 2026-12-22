@@ -47,7 +47,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          FOUND=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/android-apk.yml/runs?head_sha=$GITHUB_SHA&status=success&event=push" \
+          FOUND=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/android-apk.yml/runs?head_sha=$GITHUB_SHA&status=success" \
             --jq '[.workflow_runs[] | select(.head_branch != "main")][0] | select(. != null) | "\(.id) \(.run_number)"')
           read -r RUN NUMBER <<< "$FOUND" || true
           # Its APKs are deleted after a while: then build again.
