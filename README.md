@@ -6,6 +6,12 @@
 
 It keeps your watch lists, counts down to every next episode, notifies you when one airs and helps you find what to watch next, using data from **AniList**, **MyAnimeList** (its official API, plus [Jikan](https://jikan.moe)) and **AniDB**.
 
+## Install
+
+Download the newest `Ikuzo-v….apk` from [Releases](https://github.com/Roronoa-Zoroo/ikuzo/releases) on your Android phone, open it and allow installing from your browser when asked. Updates install over the version you have and keep your list. (The `x86_64` file is only for emulators and Chromebooks.)
+
+These are test builds, signed with a debug key. There is no iOS download yet; you can build it yourself, see [Development](#development).
+
 ## Features
 
 - **Lists:** Watching, Plan to watch, On hold, Completed and Dropped, with +1 episode, scores, filter and sort
@@ -17,6 +23,7 @@ It keeps your watch lists, counts down to every next episode, notifies you when 
 - **Personal extras:** notes per episode, bookmarks, favourite shows and characters, "continue watching", and recommendations based on your list
 - **Stats:** episodes watched, time spent, your score distribution and top genres
 - **Backup:** export your library as JSON and restore it on another phone
+- **Smooth and quick:** pages open from the card you tapped and from saved copies while the rest loads, and swipes and animations keep moving while data arrives
 
 ## Sync with AniList and MyAnimeList
 
@@ -60,7 +67,7 @@ Ikuzo then waits at least 2.5 seconds between AniDB requests and caches each sho
 | `packages/anime` | `@ikuzo/anime`: typed clients for MyAnimeList, Jikan, AniList and AniDB that return the same data shapes, plus ID mapping, airing-time maths and the sync planner (with unit tests) |
 | `packages/typescript-config` | Shared TypeScript config |
 
-New to Expo or TanStack DB? [docs/learn.md](docs/learn.md) walks through how the app is built and why.
+New to Expo or TanStack DB? [docs/learn.md](docs/learn.md) walks through how the app is built and why. [docs/motion.md](docs/motion.md) lists its animations.
 
 ## Development
 
@@ -80,15 +87,18 @@ Notifications and other native modules need a [development build](https://docs.e
 pnpm check         # oxlint + oxfmt through Ultracite
 pnpm fix           # auto-fix lint and formatting
 pnpm check-types   # TypeScript (tsc and astro check)
+pnpm test          # unit tests (vitest)
 pnpm build         # builds the website
 pnpm --filter mobile export   # bundles the Android app with Metro
 ```
 
 Linting and formatting use [oxc](https://oxc.rs) (oxlint with type-aware rules, and oxfmt, which also formats `.astro` files) set up by [Ultracite](https://www.ultracite.ai). Lefthook runs the fixer and the type check before each commit, and the build before each push.
 
+On GitHub, every change to the app is also built and run on an Android emulator, which opens every screen, plays the animations and fails on any error. Builds from `main` are published as releases.
+
 ## Contributing
 
-Issues and pull requests are welcome. Run `pnpm fix` and `pnpm check-types` before you open a PR.
+Issues and pull requests are welcome. Run `pnpm fix`, `pnpm check-types` and `pnpm test` before you open a PR.
 
 ## License
 
