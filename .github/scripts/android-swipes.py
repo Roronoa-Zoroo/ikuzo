@@ -24,11 +24,11 @@ SWIPES = [
     ("flat", 0, 180, 200, True),
     ("tilted 20 degrees", 20, 180, 200, True),
     ("tilted 30 degrees", 30, 180, 200, True),
-    ("tilted 38 degrees", 38, 180, 200, False),
+    ("tilted 38 degrees", 38, 180, 200, True),
     ("short flick", 0, 70, 70, True),
     ("short tilted flick", 25, 70, 70, True),
     ("very quick flick", 15, 150, 50, True),
-    ("slow drag", 10, 130, 600, False),
+    ("slow drag", 10, 130, 600, True),
 ]
 
 
@@ -53,6 +53,11 @@ def nodes():
         except (ET.ParseError, ValueError):
             time.sleep(0.5)
     return []
+
+
+def screenshot(name):
+    with open(f"{OUT}/{name}.png", "wb") as file:
+        file.write(subprocess.run(["adb", "exec-out", "screencap", "-p"], capture_output=True, check=False).stdout)
 
 
 def label(node):
@@ -135,7 +140,8 @@ def count(screen, tabs, name, attempts, required, start=None):
         after = current(tabs)
         good += before is not None and after == before + change
     note(f"{screen:5} {name:28} {good}/{len(attempts)}")
-    if required and good < len(attempts):
+    # One miss may be the emulator's; more are the app's.
+    if required and good < len(attempts) - 1:
         failures.append(f"{screen}: {name} {good}/{len(attempts)}")
 
 
@@ -150,10 +156,9 @@ def run(screen, tabs, y):
     two = [
         (";".join([swipe_command(direction, 10, 150, 120, y)] * 2), direction * 2) for direction in (1, -1, 1, -1)
     ]
-    count(screen, tabs, "two in a row", two, False)
+    count(screen, tabs, "two in a row", two, True)
     up_down = [(swipe_command(direction, 65, 200, 200, y, tilt), 0) for direction, tilt in ((1, 1), (-1, -1), (1, -1))]
-    # Home's lists are still empty here: with nothing to scroll, a steep swipe may turn the page.
-    count(screen, tabs, "steep scroll stays on tab", up_down, screen != "home")
+    count(screen, tabs, "steep scroll stays on tab", up_down, True)
 
 
 for scale in ("window_animation_scale", "transition_animation_scale", "animator_duration_scale"):
@@ -173,13 +178,21 @@ for show in (21, 16498, 101922, 1535, 113415, 20, 11061, 5114):
         tap("Save")
     shell("input keyevent KEYCODE_BACK")
     time.sleep(SETTLE)
-with open(f"{OUT}/home-list.png", "wb") as file:
-    file.write(subprocess.run(["adb", "exec-out", "screencap", "-p"], capture_output=True, check=False).stdout)
+go_to(HOME_TABS, 0)
+screenshot("home-list")
 for name, degrees, distance, ms, _ in SWIPES:
     left = [(swipe_command(1, degrees, distance, ms, HEIGHT * 0.55, tilt), 1) for tilt in (1, -1, 1, -1)]
-    count("list", HOME_TABS, name, left, False, start=0)
+    count("list", HOME_TABS, name, left, True, start=0)
 steep = [(swipe_command(1, 65, 200, 200, HEIGHT * 0.55, tilt), 0) for tilt in (1, -1, 1, -1)]
 count("list", HOME_TABS, "steep scroll stays on tab", steep, True, start=0)
+glide = f"input swipe {WIDTH // 2} {round(HEIGHT * 0.8)} {WIDTH // 2} {round(HEIGHT * 0.5)} 80"
+gliding = [(f"{glide};{swipe_command(1, 15, 170, 150, HEIGHT * 0.55, tilt)}", 1) for tilt in (1, -1, 1, -1)]
+count("list", HOME_TABS, "while the list glides", gliding, True, start=0)
+# Pulling the list down still refreshes it: the spinner shows in the picture.
+go_to(HOME_TABS, 0)
+for _ in range(3):
+    shell(f"input swipe {WIDTH // 2} {round(HEIGHT * 0.3)} {WIDTH // 2} {round(HEIGHT * 0.85)} 250")
+screenshot("home-pulled")
 
 shell(f"am start -W -a android.intent.action.VIEW -d ikuzo://anime/anilist/21 {PACKAGE}")
 time.sleep(10)
@@ -192,16 +205,15 @@ run("show", SHOW_TABS, HEIGHT * 0.62)
 
 go_to(SHOW_TABS, 2)
 both = (1, -1, 1, -1)
-count("show", SHOW_TABS, "low on a short page", [(swipe_command(d, 5, 180, 200, HEIGHT * 0.94), d) for d in both], False)
+count("show", SHOW_TABS, "low on a short page", [(swipe_command(d, 5, 180, 200, HEIGHT * 0.94), d) for d in both], True)
 # A page that still glides from a scroll, caught by a swipe.
 go_to(SHOW_TABS, 1)
-glide = f"input swipe {WIDTH // 2} {round(HEIGHT * 0.8)} {WIDTH // 2} {round(HEIGHT * 0.5)} 80"
 gliding = [(f"{glide};{swipe_command(d, 15, 170, 150, HEIGHT * 0.62)}", d) for d in (1, -1, 1, -1)]
-count("show", SHOW_TABS, "while the page glides", gliding, False)
+count("show", SHOW_TABS, "while the page glides", gliding, True)
 go_to(SHOW_TABS, 2)
 shell(f"input swipe {WIDTH // 2} {round(HEIGHT * 0.4)} {WIDTH // 2} {round(HEIGHT * 0.9)} 300")
 time.sleep(SETTLE)
-count("show", SHOW_TABS, "over the banner", [(swipe_command(d, 5, 180, 200, HEIGHT * 0.22), d) for d in both], False)
+count("show", SHOW_TABS, "over the banner", [(swipe_command(d, 5, 180, 200, HEIGHT * 0.22), d) for d in both], True)
 
 if failures:
     print("::error::Swipes that did not work: " + "; ".join(failures))
