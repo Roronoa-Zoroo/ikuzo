@@ -1,6 +1,5 @@
 import type { AnimeSummary } from "@ikuzo/anime/types";
 import { StyleSheet } from "react-native";
-import { FlatList } from "react-native-gesture-handler";
 
 import { openAnime } from "@/lib/nav";
 import { loadSavedAnime } from "@/lib/queries";
@@ -11,6 +10,7 @@ import { PosterTile } from "./poster-tile";
 import { Section } from "./section";
 import { SkeletonTiles } from "./skeleton";
 import { describeError } from "./states";
+import { SwipeRow } from "./swipe-row";
 import { AppText } from "./text";
 
 interface AnimeCarouselProps {
@@ -21,19 +21,12 @@ interface AnimeCarouselProps {
   onViewAll?: () => void;
 }
 
-/** Tiles a carousel draws at once: a phone's width, and a bit. */
-export const CAROUSEL_FIRST_TILES = 4;
-
 const styles = StyleSheet.create({
   row: { gap: spacing.md, paddingHorizontal: spacing.lg },
   status: { paddingHorizontal: spacing.lg },
 });
 
-/**
- * Horizontal row of posters inside a section card (Discover, Recommendations, Related). The list
- * comes from Gesture Handler so that a quick flick on it scrolls the row: a plain list notices the
- * drag too late, and a show's page would change tabs instead.
- */
+/** Horizontal row of posters inside a section card (Discover, Recommendations, Related). */
 export const AnimeCarousel = ({ title, items, loading = false, error, onViewAll }: AnimeCarouselProps) => {
   const language = useSettings().titleLanguage;
   return (
@@ -49,12 +42,9 @@ export const AnimeCarousel = ({ title, items, loading = false, error, onViewAll 
           Nothing here yet
         </AppText>
       ) : null}
-      <FlatList
+      <SwipeRow
         contentContainerStyle={styles.row}
         data={items ?? []}
-        horizontal
-        // Only what fits on the screen is drawn first; the rest follows a moment later.
-        initialNumToRender={CAROUSEL_FIRST_TILES}
         keyExtractor={animeKey}
         renderItem={({ item }) => (
           <PosterTile
@@ -72,7 +62,6 @@ export const AnimeCarousel = ({ title, items, loading = false, error, onViewAll 
             title={displayTitle(item, language)}
           />
         )}
-        showsHorizontalScrollIndicator={false}
       />
     </Section>
   );

@@ -9,7 +9,9 @@ import Animated, {
   useAnimatedStyle,
 } from "react-native-reanimated";
 import type { SharedValue } from "react-native-reanimated";
+import { scheduleOnRN } from "react-native-worklets";
 
+import { useGlideGuard } from "@/lib/use-glide-guard";
 import type { TabSwipe } from "@/lib/use-tab-swipe";
 
 const styles = StyleSheet.create({
@@ -40,11 +42,13 @@ export const TabPage = ({ index, active, swipe, offsets, pinnedAt, minHeight, ch
   // Known to Gesture Handler, the scroll view can be interrupted: a swipe that starts while the page
   // still glides, or a little up or down, is not lost to it (see useTabSwipe).
   const scroll = useNativeGesture({});
+  const { claimTouch, noteScroll } = useGlideGuard();
 
   const onScroll = useAnimatedScrollHandler((event) => {
     const next = [...offsets.value];
     next[index] = event.contentOffset.y;
     offsets.set(next);
+    scheduleOnRN(noteScroll);
   });
 
   useAnimatedReaction(
@@ -71,6 +75,7 @@ export const TabPage = ({ index, active, swipe, offsets, pinnedAt, minHeight, ch
     <Animated.View
       accessibilityElementsHidden={!active}
       importantForAccessibility={active ? "auto" : "no-hide-descendants"}
+      onStartShouldSetResponderCapture={claimTouch}
       style={[styles.page, slide]}
     >
       <GestureDetector gesture={scroll}>

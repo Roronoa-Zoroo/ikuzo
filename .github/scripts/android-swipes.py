@@ -291,6 +291,38 @@ def go_home():
         time.sleep(1.2)
 
 
+def stop_glides(*home):
+    """A tap that stops a gliding list presses nothing: the screen that shows all of `home` stays."""
+    # First, that the list glides for longer than the tap takes to arrive: two pictures, which take
+    # longer still, have to differ.
+    x, low, high = WIDTH // 2, round(HEIGHT * 0.85), round(HEIGHT * 0.35)
+    flick = f"input swipe {x} {low} {x} {high} 70"
+    back = f"input swipe {x} {high} {x} {low} 70"
+    clock = "date +%s%3N"
+    begin, end, same = shell(
+        f"{flick}; {clock}; screencap /sdcard/a; screencap /sdcard/b; {clock}; cmp -s /sdcard/a /sdcard/b; echo $?"
+    ).split()[:3]
+    check("a flicked list glides", same == "1", f"for {int(end) - int(begin)} ms at least")
+    stopped, slowest = 0, 0
+    for turn in range(STOPS):
+        if turn % 3 == 0:
+            shell(f"{back}; {back}; {back}")
+            time.sleep(3)
+        # Half of them at once, half a moment later.
+        begin, end = shell(
+            f"{flick}; {clock}; sleep {0.2 * (turn % 2)}; input tap {x} {round(HEIGHT * 0.6)}; {clock}"
+        ).split()[:2]
+        slowest = max(slowest, int(end) - int(begin))
+        time.sleep(1.2)
+        if all(on_screen(name) for name in home):
+            stopped += 1
+        else:
+            screenshot(f"{PART}-opened-{turn}")
+            shell("input keyevent KEYCODE_BACK")
+            time.sleep(1.2)
+    check("a tap only stops the glide", stopped == STOPS, f"{stopped}/{STOPS}, each within {slowest} ms")
+
+
 def test_show():
     """A show's page: a header that scrolls, rows that scroll sideways, a text field."""
     shell(f"am start -W -a android.intent.action.VIEW -d ikuzo://anime/anilist/21 {PACKAGE}")
@@ -300,6 +332,9 @@ def test_show():
     for tab in range(len(SHOW_TABS)):
         go_to(SHOW_TABS, tab)
         time.sleep(1.5)
+    go_to(SHOW_TABS, 0)
+    stop_glides("OPTIONS", "ONE PIECE")
+    go_to(SHOW_TABS, 5)
     run("show", SHOW_TABS, HEIGHT * 0.62)
 
     go_to(SHOW_TABS, 2)
@@ -323,26 +358,8 @@ def test_calendar():
         go_to(CALENDAR_TABS, tab)
         time.sleep(2)
     screenshot("calendar")
-    # A tap that stops a gliding list opens nothing. First, that the list glides for longer than the tap
-    # takes to arrive: two pictures, which take longer still, have to differ.
-    x, low, high = WIDTH // 2, round(HEIGHT * 0.85), round(HEIGHT * 0.3)
-    flick = f"input swipe {x} {low} {x} {high} 70"
-    back = f"input swipe {x} {high} {x} {low} 70"
-    clock = "date +%s%3N"
-    begin, end, same = shell(
-        f"{flick}; {clock}; screencap /sdcard/a; screencap /sdcard/b; {clock}; cmp -s /sdcard/a /sdcard/b; echo $?"
-    ).split()[:3]
-    check("a flicked list glides", same == "1", f"for {int(end) - int(begin)} ms at least")
-    shell(f"{back}; {back}; {back}")
-    time.sleep(3)
-    stopped, slowest = 0, 0
-    for _ in range(STOPS):
-        begin, end = shell(f"{flick}; {clock}; input tap {x} {round(HEIGHT * 0.6)}; {clock}").split()[:2]
-        slowest = max(slowest, int(end) - int(begin))
-        time.sleep(1.2)
-        stopped += on_screen("Open menu")
-        go_home()
-    check("a tap only stops the glide", stopped == STOPS, f"{stopped}/{STOPS}, each within {slowest} ms")
+    stop_glides("Open menu")
+    go_to(CALENDAR_TABS, 4)
     run("calendar", CALENDAR_TABS, HEIGHT * 0.55)
     gliding = [(f"{glide};{swipe_command(d, 15, 170, 150, HEIGHT * 0.55)}", d) for d in (1, -1, 1, -1)]
     count("calendar", CALENDAR_TABS, "while the list glides", gliding, True)

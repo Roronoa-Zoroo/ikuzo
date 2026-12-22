@@ -5,15 +5,15 @@ import type { AnimeDetail } from "@ikuzo/anime/types";
 import { useState } from "react";
 import { Alert, StyleSheet, View } from "react-native";
 // Not React Native's list: a quick flick on that one would change tabs, see AnimeCarousel.
-import { FlatList } from "react-native-gesture-handler";
 
-import { AnimeCarousel, CAROUSEL_FIRST_TILES } from "@/components/anime-carousel";
+import { AnimeCarousel } from "@/components/anime-carousel";
 import { MaterialIcon } from "@/components/material-icon";
 import type { IconName } from "@/components/material-icon";
 import { PosterTile } from "@/components/poster-tile";
 import { Section } from "@/components/section";
 import { SkeletonLines, SkeletonTiles } from "@/components/skeleton";
 import { describeError } from "@/components/states";
+import { SwipeRow } from "@/components/swipe-row";
 import { AppText } from "@/components/text";
 import { Touchable } from "@/components/touchable";
 import { UpdateSheet } from "@/components/update-sheet";
@@ -390,11 +390,9 @@ const Characters = ({ anime }: { anime: AnimeDetail }) => {
           No characters listed yet.
         </AppText>
       ) : null}
-      <FlatList
+      <SwipeRow
         contentContainerStyle={styles.carousel}
         data={characters.data?.slice(0, CHARACTER_PREVIEW) ?? []}
-        horizontal
-        initialNumToRender={CAROUSEL_FIRST_TILES}
         keyExtractor={(character) => String(character.id)}
         renderItem={({ item }) => (
           <PosterTile
@@ -413,7 +411,6 @@ const Characters = ({ anime }: { anime: AnimeDetail }) => {
             width={CHARACTER_TILE_WIDTH}
           />
         )}
-        showsHorizontalScrollIndicator={false}
       />
     </Section>
   );
@@ -442,11 +439,9 @@ const Related = ({ anime, partial }: { anime: AnimeDetail; partial: boolean }) =
           No related anime.
         </AppText>
       ) : null}
-      <FlatList
+      <SwipeRow
         contentContainerStyle={styles.carousel}
         data={items}
-        horizontal
-        initialNumToRender={CAROUSEL_FIRST_TILES}
         keyExtractor={(item) => `${item.relation}-${item.id}`}
         renderItem={({ item }) => (
           <PosterTile
@@ -462,7 +457,6 @@ const Related = ({ anime, partial }: { anime: AnimeDetail; partial: boolean }) =
             width={CHARACTER_TILE_WIDTH}
           />
         )}
-        showsHorizontalScrollIndicator={false}
       />
     </Section>
   );
