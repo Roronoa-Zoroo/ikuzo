@@ -100,6 +100,9 @@ failures = []
 def note(line):
     report.append(line)
     print(line, flush=True)
+    # Written as it goes, so a run that is cut short still leaves its numbers.
+    with open(f"{OUT}/swipes.txt", "w", encoding="utf-8") as file:
+        file.write("\n".join(report) + "\n")
 
 
 def count(screen, tabs, name, attempts, required):
@@ -152,10 +155,16 @@ run("show", SHOW_TABS, HEIGHT * 0.62)
 go_to(SHOW_TABS, 2)
 both = (1, -1, 1, -1)
 count("show", SHOW_TABS, "low on a short page", [(swipe_command(d, 5, 180, 200, HEIGHT * 0.94), d) for d in both], False)
+# A page that still glides from a scroll, caught by a swipe.
+go_to(SHOW_TABS, 1)
+glide = f"input swipe {WIDTH // 2} {round(HEIGHT * 0.8)} {WIDTH // 2} {round(HEIGHT * 0.5)} 80"
+gliding = [(f"{glide};{swipe_command(d, 15, 170, 150, HEIGHT * 0.62)}", d) for d in (1, -1, 1, -1)]
+count("show", SHOW_TABS, "while the page glides", gliding, False)
+go_to(SHOW_TABS, 2)
+shell(f"input swipe {WIDTH // 2} {round(HEIGHT * 0.4)} {WIDTH // 2} {round(HEIGHT * 0.9)} 300")
+time.sleep(SETTLE)
 count("show", SHOW_TABS, "over the banner", [(swipe_command(d, 5, 180, 200, HEIGHT * 0.22), d) for d in both], False)
 
-with open(f"{OUT}/swipes.txt", "w", encoding="utf-8") as file:
-    file.write("\n".join(report) + "\n")
 if failures:
     print("::error::Swipes that did not work: " + "; ".join(failures))
     sys.exit(1)
