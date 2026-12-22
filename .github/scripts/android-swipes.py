@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Usage: android-swipes.py <package> <output-dir> <home|list|cards|calendar|show>
+"""Usage: android-swipes.py <package> <output-dir> <home|list|flicks|cards|calendar|show>
 
 Counts how many sideways swipes really change the tab, on Home, Calendar and a show's page. Thumbs do not
 draw straight lines: the swipes here are tilted, short, quick, or follow each other closely. Runs on
@@ -16,6 +16,8 @@ import xml.etree.ElementTree as ET
 
 PACKAGE, OUT, PART = sys.argv[1:4]
 SETTLE = 0.9
+# Taps on a gliding list.
+STOPS = 8
 SHOW_TABS = ["MAIN", "EPISODES", "NOTES", "REVIEWS", "STATS", "SONGS"]
 CALENDAR_TABS = ["MY SHOWS", "MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY"]
 HOME_TABS = ["WATCHING", "PLAN TO WATCH", "ON HOLD", "COMPLETED", "DROPPED"]
@@ -221,11 +223,21 @@ def fill_list():
 def test_list():
     """A list with shows in it: its own scrolling competes with the swipe."""
     fill_list()
-    for name, degrees, distance, ms, _ in SWIPES:
-        left = [(swipe_command(1, degrees, distance, ms, HEIGHT * 0.55, tilt), 1) for tilt in (1, -1, 1, -1)]
-        count("list", HOME_TABS, name, left, True, start=0)
+    swipe_list(SWIPES[:4])
     steep = [(swipe_command(1, 65, 200, 200, HEIGHT * 0.55, tilt), 0) for tilt in (1, -1, 1, -1)]
     count("list", HOME_TABS, "steep scroll stays on tab", steep, True, start=0)
+
+
+def swipe_list(swipes):
+    for name, degrees, distance, ms, _ in swipes:
+        left = [(swipe_command(1, degrees, distance, ms, HEIGHT * 0.55, tilt), 1) for tilt in (1, -1, 1, -1)]
+        count("list", HOME_TABS, name, left, True, start=0)
+
+
+def test_flicks():
+    """The rest of the same, on an emulator of its own: together they would take longest of all."""
+    fill_list()
+    swipe_list(SWIPES[4:])
     gliding = [(f"{glide};{swipe_command(1, 15, 170, 150, HEIGHT * 0.55, tilt)}", 1) for tilt in (1, -1, 1, -1)]
     count("list", HOME_TABS, "while the list glides", gliding, True, start=0)
     # Pulling the list down still refreshes it: the spinner shows in the picture.
@@ -311,18 +323,26 @@ def test_calendar():
         go_to(CALENDAR_TABS, tab)
         time.sleep(2)
     screenshot("calendar")
-    # A tap that stops a gliding list opens nothing. The two pictures show that it was gliding.
+    # A tap that stops a gliding list opens nothing. First, that the list glides for longer than the tap
+    # takes to arrive: two pictures, which take longer still, have to differ.
     x, low, high = WIDTH // 2, round(HEIGHT * 0.85), round(HEIGHT * 0.3)
-    for start, end in ((low, high), (high, low), (low, high)):
-        still = shell(
-            f"input swipe {x} {start} {x} {end} 70; screencap /sdcard/a; screencap /sdcard/b;"
-            f"input tap {x} {round(HEIGHT * 0.6)}; cmp -s /sdcard/a /sdcard/b && echo still"
-        )
+    flick = f"input swipe {x} {low} {x} {high} 70"
+    back = f"input swipe {x} {high} {x} {low} 70"
+    clock = "date +%s%3N"
+    begin, end, same = shell(
+        f"{flick}; {clock}; screencap /sdcard/a; screencap /sdcard/b; {clock}; cmp -s /sdcard/a /sdcard/b; echo $?"
+    ).split()[:3]
+    check("a flicked list glides", same == "1", f"for {int(end) - int(begin)} ms at least")
+    shell(f"{back}; {back}; {back}")
+    time.sleep(3)
+    stopped, slowest = 0, 0
+    for _ in range(STOPS):
+        begin, end = shell(f"{flick}; {clock}; input tap {x} {round(HEIGHT * 0.6)}; {clock}").split()[:2]
+        slowest = max(slowest, int(end) - int(begin))
         time.sleep(1.2)
-        stayed = on_screen("Open menu")
-        detail = "the list had stopped already" if "still" in still else "" if stayed else "a show opened"
-        check("a tap only stops a glide", stayed and "still" not in still, detail)
+        stopped += on_screen("Open menu")
         go_home()
+    check("a tap only stops the glide", stopped == STOPS, f"{stopped}/{STOPS}, each within {slowest} ms")
     run("calendar", CALENDAR_TABS, HEIGHT * 0.55)
     gliding = [(f"{glide};{swipe_command(d, 15, 170, 150, HEIGHT * 0.55)}", d) for d in (1, -1, 1, -1)]
     count("calendar", CALENDAR_TABS, "while the list glides", gliding, True)
@@ -331,6 +351,7 @@ def test_calendar():
 TESTS = {
     "calendar": test_calendar,
     "cards": test_cards,
+    "flicks": test_flicks,
     "home": test_home,
     "list": test_list,
     "show": test_show,
