@@ -276,17 +276,23 @@ def test_cards():
         stayed = on_screen("Open menu")
         check(f"nothing pressed by {name}", after < 5 and stayed, f"{after:.0f} dp lit{'' if stayed else ', a show opened'}")
     # Android can report a very quick flick as a start and an end, without the movement in between.
-    stayed = 0
-    for y0, y1 in ((low, high), (high, low)) * 2:
-        go_home()
-        shell(f"input motionevent DOWN {x} {y0}; input motionevent UP {x} {y1}")
-        time.sleep(1.2)
-        stayed += on_screen("Open menu")
-    check("nothing pressed by a flick without movement", stayed == 4, f"{stayed}/4")
+    # Both start in the middle of a row; a tap at the same place, by a finger that slips a little, does
+    # open the show.
     go_home()
-    shell(f"input motionevent DOWN {x} {low}; input motionevent UP {x} {low - round(8 * DP)}")
-    time.sleep(1.5)
-    check("a tap that slips a little opens its show", on_screen("OPTIONS"))
+    buttons = [int(re.findall(r"\d+", n.get("bounds"))[1]) for n in nodes() if n.get("content-desc") == "More options"]
+    row = min(buttons, key=lambda top: abs(top - HEIGHT * 0.45)) + round(50 * DP)
+    for name, distance, opens in (("a flick without movement", 200, False), ("a tap that slips a little", 8, True)):
+        right = 0
+        for turn in range(4):
+            go_home()
+            end = row + round(distance * DP) * (1 if turn % 2 else -1)
+            shell(f"input motionevent DOWN {x} {row}; input motionevent UP {x} {end}")
+            time.sleep(1.5)
+            if on_screen("OPTIONS") == opens and on_screen("Open menu") != opens:
+                right += 1
+            else:
+                screenshot(f"cards-{distance}-{turn}")
+        check(f"{name} {'opens the show' if opens else 'opens nothing'}", right == 4, f"{right}/4 at {row}")
     go_home()
     tap("More options")
     check("a row's menu opens", on_screen("Delete anime") and not on_screen("OPTIONS"))
