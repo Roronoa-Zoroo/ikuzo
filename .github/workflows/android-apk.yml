@@ -30,8 +30,40 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # Lint, format, types and unit tests must pass before anything is built.
+  # A merge to main usually brings a commit that was just built and tested on its branch. Then that
+  # very APK is published, instead of building and testing the same code again.
+  tested:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    outputs:
+      number: ${{ steps.find.outputs.number }}
+      run: ${{ steps.find.outputs.run }}
+    steps:
+      - id: find
+        name: Look for a finished build of this commit
+        if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          FOUND=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/android-apk.yml/runs?head_sha=$GITHUB_SHA&status=success&event=push" \
+            --jq '[.workflow_runs[] | select(.head_branch != "main")][0] | select(. != null) | "\(.id) \(.run_number)"')
+          read -r RUN NUMBER <<< "$FOUND" || true
+          # Its APKs are deleted after a while: then build again.
+          if [ -n "$RUN" ]; then
+            KEPT=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN/artifacts" \
+              --jq '[.artifacts[] | select(.expired == false and (.name | startswith("ikuzo-apk")))] | length')
+            if [ "$KEPT" = 2 ]; then
+              echo "Tested in run $RUN: https://github.com/$GITHUB_REPOSITORY/actions/runs/$RUN" | tee -a "$GITHUB_STEP_SUMMARY"
+              { echo "run=$RUN"; echo "number=$NUMBER"; } >> "$GITHUB_OUTPUT"
+            fi
+          fi
+
+  # Lint, format, types and unit tests. They run beside the build; a release needs both.
   checks:
+    needs: tested
+    if: needs.tested.outputs.run == ''
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -59,7 +91,8 @@ jobs:
         run: pnpm test
 
   build:
-    needs: checks
+    needs: tested
+    if: needs.tested.outputs.run == ''
     runs-on: ubuntu-latest
     timeout-minutes: 60
     defaults:
@@ -144,12 +177,19 @@ jobs:
           path: apps/mobile/dist/x86_64/*.apk
           if-no-files-found: error
 
-  # Installs the APK on an emulator, opens every screen and fails on a crash or JavaScript error.
-  # The logcat and a screenshot of each screen are kept either way, so problems can be read from the run.
-  smoke-test:
+  # Installs the APK on emulators, one for each part of the test, all at the same time:
+  # - screens: opens every screen and fails on a crash or JavaScript error.
+  # - motion: plays the animations, and measures and records them.
+  # - swipes-*: swipes between tabs the way thumbs do: tilted, short, quick, one after another.
+  # What each part wrote and photographed is kept either way, so problems can be read from the run.
+  emulator:
     needs: build
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [screens, motion, swipes-home, swipes-list, swipes-show]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -165,73 +205,43 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
-      - name: Launch on emulator
+      - name: Test on an emulator
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
           api-level: 34
           arch: x86_64
           target: google_apis
+          # The scripts that play animations turn them on again.
           disable-animations: true
-          script: |
-            bash .github/scripts/android-smoke.sh apk io.github.roronoazoroo.ikuzo smoke
-            bash .github/scripts/android-motion.sh io.github.roronoazoroo.ikuzo smoke
+          script: bash .github/scripts/android-test.sh ${{ matrix.part }} apk io.github.roronoazoroo.ikuzo out
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: smoke-test
-          path: smoke/
-
-  # Swipes between tabs the way thumbs do: tilted, short, quick, one after another.
-  swipe-test:
-    needs: build
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: ikuzo-apk-x86_64
-          path: apk
-
-      - name: Enable KVM
-        run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-
-      - name: Swipe on an emulator
-        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
-        with:
-          api-level: 34
-          arch: x86_64
-          target: google_apis
-          script: |
-            mkdir -p swipes
-            adb install -r apk/*.apk
-            python3 .github/scripts/android-swipes.py io.github.roronoazoroo.ikuzo swipes
-
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always()
-        with:
-          name: swipe-test
-          path: swipes/
+          name: test-${{ matrix.part }}
+          path: out/
 
   release:
-    # Only main publishes releases; other branches still build and pass the emulator test.
-    if: github.ref == 'refs/heads/main'
-    needs: [smoke-test, swipe-test]
+    # Only main publishes releases; other branches still build and pass the emulator tests.
+    if: >-
+      !cancelled() && github.ref == 'refs/heads/main' && (needs.tested.outputs.run != '' || (needs.checks.result == 'success' && needs.emulator.result == 'success'))
+    needs: [tested, checks, emulator]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
+      actions: read
       contents: write
+    env:
+      # The version is part of the APK, so a build made earlier keeps its own.
+      IKUZO_VERSION: 0.1.${{ needs.tested.outputs.number || github.run_number }}
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: ikuzo-apk*
           merge-multiple: true
           path: dist
+          run-id: ${{ needs.tested.outputs.run || github.run_id }}
+          github-token: ${{ github.token }}
 
       - name: Build date
         run: echo "BUILD_DATE=$(date -u +%F)" >> "$GITHUB_ENV"

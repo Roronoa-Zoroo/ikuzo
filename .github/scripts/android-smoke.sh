@@ -1,13 +1,12 @@
 #!/usr/bin/env bash
-# Usage: android-smoke.sh <apk-dir> <package> <output-dir>
-# Installs the APK, launches it, taps through the bottom tabs, swipes between
+# Usage: android-smoke.sh <package> <output-dir>
+# Launches the installed app, taps through the bottom tabs, swipes between
 # lists, opens every other screen by deep link, and fails on any JavaScript
 # error or native crash, or if the app is no longer running. A screenshot of
 # each step is saved for review.
 set -u
-APK_DIR=$1
-PACKAGE=$2
-OUT=$3
+PACKAGE=$1
+OUT=$2
 START_WAIT=20
 TAB_WAIT=8
 PAGE_WAIT=8
@@ -17,7 +16,6 @@ FAILED=0
 PAGES="anime/anilist/21 character/anilist/40 characters/anilist/21 characters/mal/21 search settings seasonal continue favorites recommendations browse/popular"
 mkdir -p "$OUT"
 
-adb install -r "$(ls "$APK_DIR"/*.apk | head -n 1)"
 adb logcat -c
 adb shell monkey -p "$PACKAGE" -c android.intent.category.LAUNCHER 1
 sleep "$START_WAIT"
@@ -78,7 +76,7 @@ grep -E "FATAL EXCEPTION|AndroidRuntime: |ReactNativeJS|unknown:ReactNative|libc
 echo "::endgroup::"
 
 if grep -qE "E ReactNativeJS|E unknown:ReactNative" "$OUT/logcat.txt"; then
-  echo "::error::JavaScript errors were logged. See the log above or the smoke-test artifact."
+  echo "::error::JavaScript errors were logged. See the log above or the test-screens artifact."
   FAILED=1
 fi
 if grep -q "FATAL EXCEPTION" "$OUT/logcat.txt"; then

@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # Usage: android-motion.sh <package> <output-dir>
-# Runs after android-smoke.sh, which has animations turned off to be repeatable. This one turns
-# them on, plays every animation in the app, and writes how long Android took to draw each frame
+# The emulator starts with animations turned off, to be repeatable. This script turns them on, plays every animation in the app, and writes how long Android took to draw each frame
 # (motion.txt). Then it plays them again while recording the screen, to look at how they move.
 # The numbers are only reported: an emulator without a real graphics chip is slower than a phone,
 # so compare them between runs. It fails when JavaScript logs an error or the app crashes; a button
@@ -195,6 +194,19 @@ play() {
   for _ in 1 2 3; do drag 5 8 5 2 120; sleep 0.8; done
   for _ in 1 2; do drag 5 2 5 8 120; sleep 0.8; done
   frames "long list scrolls"
+
+  # A row of it: its poster and title fly to the show's page, and back.
+  if tap_on "Shingeki no Kyojin"; then
+    frames "card opens its page"
+    sleep 1
+    frames_reset
+    back
+    frames "page goes back to its card"
+    if ! find_on "Browse" quiet; then
+      echo "::error::Going back from a show did not return to its list."
+      FAILED=1
+    fi
+  fi
 }
 
 echo "Cold start (ms)" >> "$REPORT"
@@ -222,7 +234,7 @@ mv "$OUT/motion-measured.txt" "$REPORT"
 
 adb logcat -d > "$OUT/motion-logcat.txt"
 if grep -qE "E ReactNativeJS|E unknown:ReactNative|FATAL EXCEPTION" "$OUT/motion-logcat.txt"; then
-  echo "::error::Errors were logged while animations played. See motion-logcat.txt in the smoke-test artifact."
+  echo "::error::Errors were logged while animations played. See motion-logcat.txt in the test-motion artifact."
   grep -E "E ReactNativeJS|E unknown:ReactNative|FATAL EXCEPTION" "$OUT/motion-logcat.txt" | head -n 40
   FAILED=1
 fi

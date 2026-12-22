@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Usage: android-swipes.py <package> <output-dir>
+"""Usage: android-swipes.py <package> <output-dir> <home|list|show>
 
 Counts how many sideways swipes really change the tab, on Home and on a show's page. Thumbs do not
 draw straight lines: the swipes here are tilted, short, quick, or follow each other closely. Runs on
@@ -14,7 +14,7 @@ import sys
 import time
 import xml.etree.ElementTree as ET
 
-PACKAGE, OUT = sys.argv[1], sys.argv[2]
+PACKAGE, OUT, PART = sys.argv[1:4]
 SETTLE = 0.9
 SHOW_TABS = ["MAIN", "EPISODES", "NOTES", "REVIEWS", "STATS", "SONGS"]
 HOME_TABS = ["WATCHING", "PLAN TO WATCH", "ON HOLD", "COMPLETED", "DROPPED"]
@@ -58,6 +58,28 @@ def nodes():
 def screenshot(name):
     with open(f"{OUT}/{name}.png", "wb") as file:
         file.write(subprocess.run(["adb", "exec-out", "screencap", "-p"], capture_output=True, check=False).stdout)
+
+
+def lit():
+    """How many dp of the list, top to bottom, look pressed: a card's colour with the ripple over it."""
+    raw = subprocess.run(["adb", "exec-out", "screencap"], capture_output=True, check=False).stdout
+    pixels = raw[len(raw) - WIDTH * HEIGHT * 4 :]
+    found = 0
+    for y in range(HEIGHT // 4, HEIGHT * 7 // 8):
+        at = (y * WIDTH + WIDTH * 19 // 20) * 4
+        red, green, blue = pixels[at : at + 3]
+        found += 30 < red < 60 and abs(green - red - 11) < 5 and abs(blue - red - 26) < 6
+    return found / DP
+
+
+def check(name, good, detail=""):
+    note(f"list  {name:28} {'ok' if good else 'FAILED'} {detail}")
+    if not good:
+        failures.append(f"list: {name} {detail}")
+
+
+def on_screen(name):
+    return any(name in (node.get("text"), node.get("content-desc")) for node in nodes())
 
 
 def label(node):
@@ -127,8 +149,10 @@ def count(screen, tabs, name, attempts, required, start=None):
     Each begins where the last one ended, or on the tab `start`.
     """
     good = 0
+    after = None
     for command, change in attempts:
-        before = current(tabs)
+        # Looking at the screen is the slow part: where the last swipe ended is where this one starts.
+        before = current(tabs) if after is None else after
         if start is not None and before != start:
             go_to(tabs, start)
             before = current(tabs)
@@ -168,55 +192,108 @@ for scale in ("window_animation_scale", "transition_animation_scale", "animator_
     shell(f"settings put global {scale} 1")
 shell(f"am start -W -n {PACKAGE}/.MainActivity")
 time.sleep(12)
-run("home", HOME_TABS, HEIGHT * 0.55)
+# A flick that leaves the page gliding.
+glide = f"input swipe {WIDTH // 2} {round(HEIGHT * 0.8)} {WIDTH // 2} {round(HEIGHT * 0.5)} 80"
 
-# The same on a list with shows in it: its own scrolling competes with the swipe.
-for show in (21, 16498, 101922, 1535, 113415, 20, 11061, 5114):
-    shell(f"am start -W -a android.intent.action.VIEW -d ikuzo://anime/anilist/{show} {PACKAGE}")
-    time.sleep(3)
-    if tap("ADD TO LIST"):
-        tap("Watching")
-        shell(f"input swipe {WIDTH // 2} {round(HEIGHT * 0.9)} {WIDTH // 2} {round(HEIGHT * 0.5)} 300")
+
+def test_home():
+    """Empty lists: nothing to scroll."""
+    run("home", HOME_TABS, HEIGHT * 0.55)
+
+
+def test_list():
+    """A list with shows in it: its own scrolling competes with the swipe."""
+    for show in (21, 16498, 101922, 1535, 113415, 20, 11061, 5114):
+        shell(f"am start -W -a android.intent.action.VIEW -d ikuzo://anime/anilist/{show} {PACKAGE}")
+        time.sleep(3)
+        if tap("ADD TO LIST"):
+            tap("Watching")
+            shell(f"input swipe {WIDTH // 2} {round(HEIGHT * 0.9)} {WIDTH // 2} {round(HEIGHT * 0.5)} 300")
+            time.sleep(SETTLE)
+            tap("Save")
+        shell("input keyevent KEYCODE_BACK")
         time.sleep(SETTLE)
-        tap("Save")
+    go_to(HOME_TABS, 0)
+    screenshot("home-list")
+    cards()
+    for name, degrees, distance, ms, _ in SWIPES:
+        left = [(swipe_command(1, degrees, distance, ms, HEIGHT * 0.55, tilt), 1) for tilt in (1, -1, 1, -1)]
+        count("list", HOME_TABS, name, left, True, start=0)
+    steep = [(swipe_command(1, 65, 200, 200, HEIGHT * 0.55, tilt), 0) for tilt in (1, -1, 1, -1)]
+    count("list", HOME_TABS, "steep scroll stays on tab", steep, True, start=0)
+    gliding = [(f"{glide};{swipe_command(1, 15, 170, 150, HEIGHT * 0.55, tilt)}", 1) for tilt in (1, -1, 1, -1)]
+    count("list", HOME_TABS, "while the list glides", gliding, True, start=0)
+    # Pulling the list down still refreshes it: the spinner shows in the picture.
+    go_to(HOME_TABS, 0)
+    for _ in range(3):
+        shell(f"input swipe {WIDTH // 2} {round(HEIGHT * 0.3)} {WIDTH // 2} {round(HEIGHT * 0.85)} 250")
+    screenshot("home-pulled")
+
+
+def cards():
+    """Rows light up when they are pressed, not when a finger scrolls the list. Their buttons work."""
+    x, low, high = WIDTH // 2, round(HEIGHT * 0.8), round(HEIGHT * 0.35)
+    hold = subprocess.Popen(["adb", "shell", f"input swipe {x} {round(HEIGHT * 0.6)} {x} {round(HEIGHT * 0.6)} 1500"])
+    time.sleep(1)
+    check("a held row lights up", lit() > 50, f"{lit():.0f} dp")
+    hold.wait()
+    time.sleep(3)
+    check("and opens its show", on_screen("OPTIONS"))
+    shell("input keyevent KEYCODE_BACK")
+    time.sleep(1.5)
+    check("back on the list", on_screen("Open menu") and lit() < 5, f"{lit():.0f} dp lit")
+    for name, command in {
+        "scrolling": f"input swipe {x} {low} {x} {high} 300",
+        "a quick scroll": f"input swipe {x} {low} {x} {high} 80",
+        "stopping a glide": f"{glide}; input tap {x} {round(HEIGHT * 0.6)}",
+        "pulling down": f"input swipe {x} {high} {x} {low} 250; input swipe {x} {high} {x} {low} 250",
+    }.items():
+        go_home()
+        shell(command)
+        after = lit()
+        check(f"no row lit by {name}", after < 5, f"{after:.0f} dp")
+        time.sleep(1)
+    go_home()
+    tap("More options")
+    check("a row's menu opens", on_screen("Delete anime") and not on_screen("OPTIONS"))
     shell("input keyevent KEYCODE_BACK")
     time.sleep(SETTLE)
-go_to(HOME_TABS, 0)
-screenshot("home-list")
-for name, degrees, distance, ms, _ in SWIPES:
-    left = [(swipe_command(1, degrees, distance, ms, HEIGHT * 0.55, tilt), 1) for tilt in (1, -1, 1, -1)]
-    count("list", HOME_TABS, name, left, True, start=0)
-steep = [(swipe_command(1, 65, 200, 200, HEIGHT * 0.55, tilt), 0) for tilt in (1, -1, 1, -1)]
-count("list", HOME_TABS, "steep scroll stays on tab", steep, True, start=0)
-glide = f"input swipe {WIDTH // 2} {round(HEIGHT * 0.8)} {WIDTH // 2} {round(HEIGHT * 0.5)} 80"
-gliding = [(f"{glide};{swipe_command(1, 15, 170, 150, HEIGHT * 0.55, tilt)}", 1) for tilt in (1, -1, 1, -1)]
-count("list", HOME_TABS, "while the list glides", gliding, True, start=0)
-# Pulling the list down still refreshes it: the spinner shows in the picture.
-go_to(HOME_TABS, 0)
-for _ in range(3):
-    shell(f"input swipe {WIDTH // 2} {round(HEIGHT * 0.3)} {WIDTH // 2} {round(HEIGHT * 0.85)} 250")
-screenshot("home-pulled")
 
-shell(f"am start -W -a android.intent.action.VIEW -d ikuzo://anime/anilist/21 {PACKAGE}")
-time.sleep(10)
-go_to(SHOW_TABS, 0)
-# Every tab once, so the swipes below do not wait for the network.
-for tab in range(len(SHOW_TABS)):
-    go_to(SHOW_TABS, tab)
-    time.sleep(1.5)
-run("show", SHOW_TABS, HEIGHT * 0.62)
 
-go_to(SHOW_TABS, 2)
-both = (1, -1, 1, -1)
-count("show", SHOW_TABS, "low on a short page", [(swipe_command(d, 5, 180, 200, HEIGHT * 0.94), d) for d in both], True)
-# A page that still glides from a scroll, caught by a swipe.
-go_to(SHOW_TABS, 1)
-gliding = [(f"{glide};{swipe_command(d, 15, 170, 150, HEIGHT * 0.62)}", d) for d in (1, -1, 1, -1)]
-count("show", SHOW_TABS, "while the page glides", gliding, True)
-go_to(SHOW_TABS, 2)
-shell(f"input swipe {WIDTH // 2} {round(HEIGHT * 0.4)} {WIDTH // 2} {round(HEIGHT * 0.9)} 300")
-time.sleep(SETTLE)
-count("show", SHOW_TABS, "over the banner", [(swipe_command(d, 5, 180, 200, HEIGHT * 0.22), d) for d in both], True)
+def go_home():
+    """Back to the list, if a tap opened something."""
+    for _ in range(3):
+        if on_screen("Open menu"):
+            return
+        shell("input keyevent KEYCODE_BACK")
+        time.sleep(1.2)
+
+
+def test_show():
+    """A show's page: a header that scrolls, rows that scroll sideways, a text field."""
+    shell(f"am start -W -a android.intent.action.VIEW -d ikuzo://anime/anilist/21 {PACKAGE}")
+    time.sleep(10)
+    go_to(SHOW_TABS, 0)
+    # Every tab once, so the swipes below do not wait for the network.
+    for tab in range(len(SHOW_TABS)):
+        go_to(SHOW_TABS, tab)
+        time.sleep(1.5)
+    run("show", SHOW_TABS, HEIGHT * 0.62)
+
+    go_to(SHOW_TABS, 2)
+    both = (1, -1, 1, -1)
+    count("show", SHOW_TABS, "low on a short page", [(swipe_command(d, 5, 180, 200, HEIGHT * 0.94), d) for d in both], True)
+    # A page that still glides from a scroll, caught by a swipe.
+    go_to(SHOW_TABS, 1)
+    gliding = [(f"{glide};{swipe_command(d, 15, 170, 150, HEIGHT * 0.62)}", d) for d in (1, -1, 1, -1)]
+    count("show", SHOW_TABS, "while the page glides", gliding, True)
+    go_to(SHOW_TABS, 2)
+    shell(f"input swipe {WIDTH // 2} {round(HEIGHT * 0.4)} {WIDTH // 2} {round(HEIGHT * 0.9)} 300")
+    time.sleep(SETTLE)
+    count("show", SHOW_TABS, "over the banner", [(swipe_command(d, 5, 180, 200, HEIGHT * 0.22), d) for d in both], True)
+
+
+{"home": test_home, "list": test_list, "show": test_show}[PART]()
 
 if failures:
     print("::error::Swipes that did not work: " + "; ".join(failures))
