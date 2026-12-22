@@ -2,7 +2,7 @@ name: Flick probe
 on:
   push:
     branches: [ccr-6129213f-424rf3]
-    paths: [.github/probe/flick-probe.py]
+    paths: [.github/probe/film.py]
 permissions:
   actions: read
   contents: read
@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        version: ["0.1.51", "0.1.64", "branch"]
+        version: ["0.1.64", "branch", "branch-2", "branch-3"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - env:
@@ -21,7 +21,7 @@ jobs:
           V: ${{ matrix.version }}
         run: |
           mkdir -p apk out
-          if [ "$V" = branch ]; then gh run download 51180133590 -n ikuzo-apk-x86_64 -D apk
+          if [[ "$V" == branch* ]]; then gh run download 51180133590 -n ikuzo-apk-x86_64 -D apk
           else gh release download "v$V" -p '*x86_64.apk' -D apk; fi
           ls apk
       - run: |
@@ -34,7 +34,7 @@ jobs:
           arch: x86_64
           target: google_apis
           disable-animations: true
-          script: adb install -r apk/*.apk && python3 .github/probe/flick-probe.py io.github.roronoazoroo.ikuzo out
+          script: adb install -r apk/*.apk && bash -c "python3 .github/probe/film.py io.github.roronoazoroo.ikuzo out | tee out/probe.txt"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
