@@ -25,6 +25,7 @@ done
 adb logcat -c
 
 # Finds the first element whose text or accessibility label is exactly $1; its middle goes in X and Y.
+# With "quiet" as $2, not finding it is no warning.
 find_on() {
   local BOUNDS
   for _ in 1 2 3; do
@@ -35,6 +36,7 @@ find_on() {
     sleep 1
   done
   if [ -z "$BOUNDS" ]; then
+    [ "${2:-}" = quiet ] && return 1
     echo "::warning::Could not find \"$1\" on the screen."
     adb exec-out screencap -p > "$OUT/motion-missing-$(echo "$1" | tr -c 'A-Za-z0-9\n' '-').png"
     return 1
@@ -140,15 +142,18 @@ play() {
   for _ in 1 2; do drag 5 3 5 8 150; sleep 0.7; done
   frames "show page scrolls"
 
-  # A row of characters scrolls sideways without changing the tab.
-  drag 5 8 5 2 600
-  sleep 0.5
-  drag 5 8 5 4 600
-  sleep "$SETTLE"
+  # A row of characters scrolls sideways without changing the tab. Scroll until the row is in reach.
+  for _ in 1 2 3 4 5; do
+    drag 5 8 5 5 600
+    sleep "$SETTLE"
+    find_on "Characters" quiet && [ "$Y" -lt "$((HEIGHT / 2))" ] && break
+  done
   if find_on "Characters"; then
     frames_reset
     adb shell input swipe "$((WIDTH * 8 / 10))" "$((Y + 90))" "$((WIDTH * 2 / 10))" "$((Y + 90))" 200
     frames "characters row scrolls"
+    adb exec-out screencap -p > "$OUT/motion-characters-row.png"
+    # Gone if the swipe changed the tab instead.
     find_on "Characters"
   fi
   for _ in 1 2; do drag 5 3 5 8 150; sleep 0.7; done
