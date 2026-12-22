@@ -12,6 +12,7 @@ START_WAIT=20
 TAB_WAIT=8
 PAGE_WAIT=8
 SWIPE_WAIT=3
+FAILED=0
 # Screens outside the tab bar, as ikuzo:// paths.
 PAGES="anime/anilist/21 character/anilist/40 characters/anilist/21 characters/mal/21 search settings seasonal continue favorites recommendations browse/popular"
 mkdir -p "$OUT"
@@ -51,6 +52,12 @@ for PAGE in $PAGES; do
   sleep "$PAGE_WAIT"
   adb exec-out screencap -p > "$OUT/page-$NAME.png"
   if [ "$PAGE" = "anime/anilist/21" ]; then
+    # Its first tab has to be on screen, not only the banner above it.
+    adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
+    if ! adb exec-out cat /sdcard/ui.xml | grep -q 'text="ADD TO LIST"'; then
+      echo "::error::A show opened without its content."
+      FAILED=1
+    fi
     # A show's tabs: swipe to Episodes and Notes.
     for STEP in 1 2; do
       swipe 8 2
@@ -70,7 +77,6 @@ grep -E "FATAL EXCEPTION|AndroidRuntime: |ReactNativeJS|unknown:ReactNative|libc
   | head -n 300
 echo "::endgroup::"
 
-FAILED=0
 if grep -qE "E ReactNativeJS|E unknown:ReactNative" "$OUT/logcat.txt"; then
   echo "::error::JavaScript errors were logged. See the log above or the smoke-test artifact."
   FAILED=1

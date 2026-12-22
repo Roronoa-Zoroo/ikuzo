@@ -1,5 +1,6 @@
 import type { AnimeSummary } from "@ikuzo/anime/types";
-import { FlatList, StyleSheet } from "react-native";
+import { StyleSheet } from "react-native";
+import { FlatList } from "react-native-gesture-handler";
 
 import { openAnime } from "@/lib/nav";
 import { loadSavedAnime } from "@/lib/queries";
@@ -28,7 +29,11 @@ const styles = StyleSheet.create({
   status: { paddingHorizontal: spacing.lg },
 });
 
-/** Horizontal row of posters inside a section card (Discover, Recommendations, Related). */
+/**
+ * Horizontal row of posters inside a section card (Discover, Recommendations, Related). The list
+ * comes from Gesture Handler so that a quick flick on it scrolls the row: a plain list notices the
+ * drag too late, and a show's page would change tabs instead.
+ */
 export const AnimeCarousel = ({ title, items, loading = false, error, onViewAll }: AnimeCarouselProps) => {
   const language = useSettings().titleLanguage;
   return (

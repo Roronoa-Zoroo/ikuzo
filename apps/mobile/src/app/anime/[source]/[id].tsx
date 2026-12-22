@@ -9,7 +9,6 @@ import { Alert, Platform, Share, StyleSheet, View } from "react-native";
 import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
 import Animated, {
   Extrapolation,
-  FadeIn,
   interpolate,
   SlideInLeft,
   SlideInRight,
@@ -79,12 +78,9 @@ const EDGE_RESISTANCE = 0.15;
 const PAGE_MS = duration.itemMove;
 
 /** How the new tab arrives and the old one leaves, by the direction of the change. */
-const pageEntering = (direction: number) => {
-  if (direction === 0) {
-    return FadeIn.duration(duration.crossfade / 2);
-  }
-  return (direction > 0 ? SlideInRight : SlideInLeft).duration(PAGE_MS).easing(easing.standard);
-};
+// The first tab (direction 0) arrives with the screen, which has its own slide-in.
+const pageEntering = (direction: number) =>
+  direction === 0 ? undefined : (direction > 0 ? SlideInRight : SlideInLeft).duration(PAGE_MS).easing(easing.standard);
 const pageExiting = (direction: number) =>
   direction === 0
     ? undefined
@@ -270,7 +266,7 @@ const Detail = ({ anime, partial }: { anime: AnimeDetail; partial: boolean }) =>
 
   // Swiping sideways over the content moves between tabs. It runs on the UI thread, so the page
   // stays under the finger while JavaScript is busy with data that just arrived. Horizontal
-  // carousels inside a tab still scroll: their native scroll view claims the drag first.
+  // carousels inside a tab still scroll: they are Gesture Handler lists, which claim the drag first.
   // Nothing in here changes with the tab, so the gesture is set up once instead of on every change.
   const swipeTo = (index: number, offset: number) => {
     const next = TABS[index];

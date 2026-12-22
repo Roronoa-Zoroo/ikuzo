@@ -152,9 +152,15 @@ play() {
     frames_reset
     adb shell input swipe "$((WIDTH * 8 / 10))" "$((Y + 90))" "$((WIDTH * 2 / 10))" "$((Y + 90))" 200
     frames "characters row scrolls"
+    # A flick this fast covers the distance of a tab swipe in its first touch event.
+    adb shell input swipe "$((WIDTH * 8 / 10))" "$((Y + 90))" "$((WIDTH * 2 / 10))" "$((Y + 90))" 60
+    sleep "$SETTLE"
     adb exec-out screencap -p > "$OUT/motion-characters-row.png"
     # Gone if the swipe changed the tab instead.
-    find_on "Characters"
+    if ! find_on "Characters"; then
+      echo "::error::Swiping the row of characters changed the tab."
+      FAILED=1
+    fi
   fi
   for _ in 1 2; do drag 5 3 5 8 150; sleep 0.7; done
 

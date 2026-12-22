@@ -23,3 +23,4 @@ The tokens live in `apps/mobile/src/lib/motion.ts`. Every animation is skipped w
 - Animations and gestures run on the UI thread, so they keep moving while JavaScript loads data.
 - Whatever is heavy waits for the movement to finish: a show's carousels wait for the page to slide in, and a long episode list draws one screenful first and the rest after its tab has arrived.
 - `.github/scripts/android-motion.sh` plays the animations on the CI emulator, writes how long each frame took (`motion.txt`) and records the screen (`motion.mp4`). Both are in the build's `smoke-test` artifact. The emulator has no real graphics chip, so compare the numbers between builds, not with a phone.
+- Rows that scroll sideways inside a show's page are Gesture Handler lists. With React Native's own list, a quick flick on a row changes tabs instead.

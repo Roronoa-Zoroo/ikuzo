@@ -3,7 +3,9 @@ import { broadcastInLocalTime, estimateNextEpisode, formatCountdown } from "@iku
 import { SOURCE_LABELS } from "@ikuzo/anime/types";
 import type { AnimeDetail } from "@ikuzo/anime/types";
 import { useState } from "react";
-import { Alert, FlatList, StyleSheet, View } from "react-native";
+import { Alert, StyleSheet, View } from "react-native";
+// Not React Native's list: a quick flick on that one would change tabs, see AnimeCarousel.
+import { FlatList } from "react-native-gesture-handler";
 
 import { AnimeCarousel, CAROUSEL_FIRST_TILES } from "@/components/anime-carousel";
 import { MaterialIcon } from "@/components/material-icon";
