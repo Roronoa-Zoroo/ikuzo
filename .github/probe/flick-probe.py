@@ -50,14 +50,12 @@ def replay():
     sh(f"{up}; screencap /sdcard/a; screencap /sdcard/b"); step("control flick")
     sh(f"{down}; {down}; {down}"); time.sleep(3); step("three back")
     for i in range(3): sh(f"{up}; {t}"); time.sleep(1.2); step(f"flick and tap {i}")
-replay()
-note("-- from the top each time")
-for delay in (0, .15, .3, .5, .8):
-    top()
-    same = sh(f"{up}; sleep {delay}; screencap /sdcard/a; date +%s%3N; screencap /sdcard/b; cmp -s /sdcard/a /sdcard/b; echo $?").split()[-1]
-    time.sleep(2.5); rest = where()
-    for i in range(3):
-        top(); sh(f"{up}; sleep {delay}; {t}"); time.sleep(1.5)
-        d = dump(); opened = "Open menu" not in d
-        if opened: home(); time.sleep(.5); d = dump()
-        note(f"  tap after {delay:4} s", "moving" if same == "1" else "at rest", "OPENED" if opened else "stayed", "| stopped at", where(d), "| untouched:", rest)
+note("-- a flick soon after another, from the top each time")
+slow = f"input swipe {x} {hi} {x} {lo} 250"
+for name, second in (("back", down), ("back, slower", slow), ("on", up)):
+    for delay in (.4, .6, .8, 1.1):
+        for i in range(3):
+            top(); sh(f"{up}; sleep {delay}; {second}"); time.sleep(1.5)
+            d = dump(); opened = "Open menu" not in d
+            if opened and i == 0: shot(f"{name}-{delay}")
+            note(f"  {name:13} after {delay} s", "OPENED" if opened else "scrolled", where(d))

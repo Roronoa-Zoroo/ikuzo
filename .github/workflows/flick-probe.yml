@@ -2,7 +2,7 @@ name: Flick probe
 on:
   push:
     branches: [ccr-6129213f-424rf3]
-    paths: [.github/scripts/flick-probe.py]
+    paths: [.github/probe/flick-probe.py]
 permissions:
   actions: read
   contents: read
@@ -34,7 +34,7 @@ jobs:
           arch: x86_64
           target: google_apis
           disable-animations: true
-          script: adb install -r apk/*.apk && python3 .github/scripts/flick-probe.py io.github.roronoazoroo.ikuzo out
+          script: adb install -r apk/*.apk && python3 .github/probe/flick-probe.py io.github.roronoazoroo.ikuzo out
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
