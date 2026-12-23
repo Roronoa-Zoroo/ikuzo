@@ -9,16 +9,13 @@ loses clearly more, when updating from that release loses the lists, or when a t
 swipe does nothing.
 """
 
-import json
-import sqlite3
 import subprocess
 import sys
 import time
-import urllib.request
+
+from full_lists import SIZES, adb, fill_lists, launch, shell
 
 PACKAGE, OUT, NEW_APK, RELEASED_APK = sys.argv[1:5]
-STORAGE = f"/data/data/{PACKAGE}/files/SQLite/ExpoSQLiteStorage"
-SIZES = {"watching": 14, "planned": 60, "onHold": 12, "completed": 150, "dropped": 14}
 ROUNDS = 3
 WIDTH, HEIGHT = 720, 1600
 # Where fingers swipe and tap.
@@ -28,91 +25,6 @@ FRAME_MS = 1000 / 60
 STILL_MS = 250
 # How much larger a share of the frames may be lost than by the last release.
 MARGIN = 0.1
-
-
-def adb(*args):
-    return subprocess.run(["adb", *args], capture_output=True, check=False).stdout.decode(errors="replace")
-
-
-def shell(command):
-    return adb("shell", command)
-
-
-def shows(count):
-    query = """query ($page: Int) { Page(page: $page, perPage: 50) {
-      media(type: ANIME, isAdult: false, sort: POPULARITY_DESC) {
-        id idMal title { romaji } coverImage { extraLarge } episodes averageScore startDate { year }
-      } } }"""
-    found = []
-    page = 1
-    tries = 0
-    while len(found) < count:
-        body = json.dumps({"query": query, "variables": {"page": page}}).encode()
-        headers = {"Content-Type": "application/json", "User-Agent": "ikuzo-test"}
-        try:
-            with urllib.request.urlopen(urllib.request.Request("https://graphql.anilist.co", body, headers), timeout=30) as answer:
-                found += json.load(answer)["data"]["Page"]["media"]
-            page += 1
-        except OSError:
-            tries += 1
-            if tries > 3:
-                raise
-            time.sleep(15)
-    return found
-
-
-def entry(media, status):
-    return {
-        "addedAt": 1,
-        "anime": {
-            "airedFrom": f"{media['startDate']['year']}-01-01",
-            "episodes": media["episodes"],
-            "format": "TV",
-            "genres": [],
-            "id": media["id"],
-            "ids": {"anilist": media["id"], "mal": media["idMal"]},
-            "image": media["coverImage"]["extraLarge"],
-            "score": (media["averageScore"] or 0) / 10,
-            "source": "anilist",
-            "status": "finished",
-            "synonyms": [],
-            "title": media["title"]["romaji"],
-        },
-        "key": f"anilist:{media['id']}",
-        "notify": False,
-        "progress": 3,
-        "score": 0,
-        "status": status,
-        "updatedAt": media["id"],
-    }
-
-
-def fill_lists():
-    """Saves the shows the way the first versions of the app did: at the next start it takes them over."""
-    media = iter(shows(sum(SIZES.values())))
-    entries = [entry(next(media), status) for status, size in SIZES.items() for _ in range(size)]
-    shell(f"am force-stop {PACKAGE}")
-    time.sleep(1)
-    adb("pull", STORAGE, "storage")
-    adb("pull", f"{STORAGE}-wal", "storage-wal")
-    db = sqlite3.connect("storage")
-    db.execute("DELETE FROM storage WHERE key = 'ikuzo-db-migrated'")
-    library = {"state": {"entries": {show["key"]: show for show in entries}}, "version": 0}
-    db.execute("REPLACE INTO storage VALUES ('ikuzo-library', ?)", [json.dumps(library)])
-    db.commit()
-    db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
-    db.execute("PRAGMA journal_mode=DELETE")
-    db.close()
-    adb("push", "storage", "/data/local/tmp/storage")
-    # Written into the file that is there, so it still belongs to the app.
-    shell(f"cat /data/local/tmp/storage > {STORAGE}; rm -f {STORAGE}-wal {STORAGE}-shm")
-
-
-def launch(wait):
-    shell(f"am force-stop {PACKAGE}")
-    time.sleep(1)
-    shell(f"am start -W -n {PACKAGE}/.MainActivity")
-    time.sleep(wait)
 
 
 def frame_times():
@@ -152,7 +64,7 @@ def measure(version):
     """The share of frames that is lost, for swipes after a start, for later ones, and for scrolling."""
     counts = {"first swipes": [], "back and forth": [], "scrolling": []}
     for _ in range(ROUNDS):
-        launch(6)
+        launch(PACKAGE, 6)
         first, again, scrolling = counts.values()
         first += [lost_frames([swipe(1)] * 2), lost_frames([swipe(1)] * 2)]
         time.sleep(2.5)
@@ -193,13 +105,13 @@ for scale in ("window_animation_scale", "transition_animation_scale", "animator_
 
 adb("uninstall", PACKAGE)
 install(RELEASED_APK)
-launch(15)
-fill_lists()
-launch(15)
+launch(PACKAGE, 15)
+fill_lists(PACKAGE)
+launch(PACKAGE, 15)
 see_every_list()
 released = measure("released")
 install(NEW_APK)
-launch(10)
+launch(PACKAGE, 10)
 screenshot("lists")
 if not on_screen(f"WATCHING ({SIZES['watching']})"):
     failures.append("the lists are gone after the update")

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Usage: android-swipes.py <package> <output-dir> <home|list|flicks|cards|calendar|show|holds>
+"""Usage: android-swipes.py <package> <output-dir> <home|list|flicks|cards|calendar|show|holds-home|holds-show>
 
 Counts how many sideways swipes really change the tab, on Home, Calendar and a show's page. Thumbs do not
 draw straight lines: the swipes here are tilted, short, quick, or follow each other closely. Runs on
@@ -13,6 +13,8 @@ import subprocess
 import sys
 import time
 import xml.etree.ElementTree as ET
+
+from full_lists import adb, fill_lists, launch, shell
 
 PACKAGE, OUT, PART = sys.argv[1:4]
 SETTLE = 0.9
@@ -33,15 +35,6 @@ SWIPES = [
     ("very quick flick", 15, 150, 50, True),
     ("slow drag", 10, 130, 600, True),
 ]
-
-
-def adb(*args):
-    return subprocess.run(["adb", *args], capture_output=True, check=False).stdout.decode(errors="replace")
-
-
-def shell(command):
-    return adb("shell", command)
-
 
 WIDTH, HEIGHT = map(int, re.findall(r"(\d+)x(\d+)", shell("wm size"))[-1])
 DP = int(re.findall(r"(\d+)", shell("wm density"))[-1]) / 160
@@ -355,46 +348,64 @@ def finger(action, x, y):
 
 
 def drag(x, y, dx, dy):
-    """A finger that sets off slowly, as one that was held still does, and then moves 130 dp."""
+    """A finger that sets off slowly, as one that was held still does, and then moves on."""
     parts = [0.02, 0.04, 0.06, 0.08, 0.1, 0.25, 0.4, 0.55, 0.7, 0.85, 1]
-    return [finger("MOVE", x + dx * 130 * DP * part, y + dy * 130 * DP * part) for part in parts]
+    return [finger("MOVE", x + dx * part, y + dy * part) for part in parts]
+
+
+def changed(first, second):
+    """The share of the page that looks different in two pictures on the device."""
+    pictures = [
+        subprocess.run(["adb", "exec-out", f"cat {name}"], capture_output=True, check=False).stdout[-WIDTH * HEIGHT * 4 :]
+        for name in (first, second)
+    ]
+    points = [(y * WIDTH + x) * 4 for y in range(HEIGHT // 3, HEIGHT * 7 // 8, 5) for x in range(5, WIDTH, 9)]
+    different = sum(sum(abs(pictures[0][at + c] - pictures[1][at + c]) for c in range(3)) > 45 for at in points)
+    return different / len(points)
 
 
 def hold_and_move(screen, tabs, home):
     """A finger that comes to rest on the page and then moves on, without letting go, still moves it."""
-    x, y = WIDTH // 2, round(HEIGHT * 0.6)
+    x, y, far = WIDTH // 2, round(HEIGHT * 0.6), 130 * DP
+    held, moved = "/data/local/tmp/held", "/data/local/tmp/moved"
+    down, up = finger("DOWN", x, y), f"input swipe {x} {round(HEIGHT * 0.5)} {x} {round(HEIGHT * 0.8)} 80"
     ways = {"left": (-1, 0, 1), "right": (1, 0, -1), "up": (0, -1, 0), "down": (0, 1, 0)}
+    # What the finger does before it moves on, and where it is then.
     begins = {
-        "at rest": [finger("DOWN", x, y)],
-        "catching a glide": [glide, finger("DOWN", x, y)],
-        "after a scroll": [finger("DOWN", x, y + 100 * DP), *drag(x, y + 100 * DP, 0, -100 / 130)],
+        "at rest, held": ([down, "sleep 0.7"], 0),
+        "catching a glide": ([glide, "sleep 0.05", down], 0),
+        "catching a glide, held": ([glide, "sleep 0.05", down, "sleep 0.7"], 0),
+        "catching a glide, a little drag, held": ([glide, "sleep 0.05", down, *drag(x, y, 0, 12 * DP), "sleep 0.7"], 12 * DP),
+        "after a scroll, held": ([down, *drag(x, y, 0, -60 * DP), "sleep 0.7"], -60 * DP),
     }
-    for begin, commands in begins.items():
+    for begin, (commands, moved_by) in begins.items():
         for way, (dx, dy, change) in ways.items():
-            moved = 0
+            good, shares = 0, []
             for _ in range(2):
                 go_to(tabs, home)
-                # Away from the top, so there is something to scroll both ways.
-                shell(glide)
-                time.sleep(1.5)
-                shell("; ".join(commands))
-                # Reading the screen takes a second or two: that is the hold.
-                before = places()
-                shell("; ".join([*drag(x, y, dx, dy), finger("UP", x + dx * 130 * DP, y + dy * 130 * DP)]))
+                # From the same place each time, with something to scroll both ways.
+                shell(f"{up}; {up}; {up}; {up}; sleep 1; {glide}; sleep 1.5")
+                at = y + moved_by
+                move = [*drag(x, at, dx * far, dy * far), f"screencap {moved}", finger("UP", x + dx * far, at + dy * far)]
+                shell("; ".join([*commands, f"screencap {held}", *move]))
                 time.sleep(SETTLE)
-                after = current(tabs)
-                moved += after == home + change and (change != 0 or places() != before)
-            check(f"{screen}: {begin}, held, {way}", moved == 2, f"{moved}/2")
+                shares.append(changed(held, moved))
+                good += shares[-1] > 0.05 and current(tabs) == home + change
+            check(f"{screen}: {begin}, {way}", good == 2, f"{good}/2, changed " + " ".join(f"{share:.0%}" for share in shares))
 
 
-def test_holds():
-    """Fingers that stop on a page and move on, on a long list and on a show's page."""
-    shell(f"am start -W -a android.intent.action.VIEW -d ikuzo://calendar {PACKAGE}")
-    time.sleep(8)
-    for tab in (3, 4, 5, 4):
-        go_to(CALENDAR_TABS, tab)
-        time.sleep(1.5)
-    hold_and_move("calendar", CALENDAR_TABS, 4)
+def test_holds_home():
+    """Fingers that stop on a page and move on, on Home's lists when they are long."""
+    adb("root")
+    time.sleep(4)
+    adb("wait-for-device")
+    fill_lists(PACKAGE)
+    launch(PACKAGE, 15)
+    hold_and_move("home", HOME_TABS, 1)
+
+
+def test_holds_show():
+    """The same on a show's page, which scrolls in another way."""
     shell(f"am start -W -a android.intent.action.VIEW -d ikuzo://anime/anilist/21 {PACKAGE}")
     time.sleep(10)
     for tab in (0, 1, 2, 1):
@@ -455,7 +466,8 @@ TESTS = {
     "calendar": test_calendar,
     "cards": test_cards,
     "flicks": test_flicks,
-    "holds": test_holds,
+    "holds-home": test_holds_home,
+    "holds-show": test_holds_show,
     "home": test_home,
     "list": test_list,
     "show": test_show,

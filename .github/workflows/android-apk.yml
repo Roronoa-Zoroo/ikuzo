@@ -183,6 +183,7 @@ jobs:
   # - lists: swipes between lists full of shows, and compares the lost frames with the last release.
   # - system: goes offline and back, and checks reminders and what Android backs up.
   # - swipes-*: swipes between tabs the way thumbs do: tilted, short, quick, one after another.
+  #   swipes-holds-*: fingers that stop on a page, or stop its glide, and then move on.
   # What each part wrote and photographed is kept either way, so problems can be read from the run.
   emulator:
     needs: build
@@ -202,7 +203,8 @@ jobs:
           - swipes-cards
           - swipes-calendar
           - swipes-show
-          - swipes-holds
+          - swipes-holds-home
+          - swipes-holds-show
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
