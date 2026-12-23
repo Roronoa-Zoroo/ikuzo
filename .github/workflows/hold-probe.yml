@@ -1,0 +1,53 @@
+name: Hold probe
+on:
+  push:
+    branches: [ccr-6129213f-424rf3]
+    paths: [".github/probe/**"]
+permissions:
+  contents: read
+jobs:
+  emulator:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        screen: [home, show, discover]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Fetch the released app
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download v0.1.85 --repo "$GITHUB_REPOSITORY" --pattern '*x86_64.apk' --dir release
+
+      - name: Download Android for the emulator
+        run: |
+          for TRY in 1 2 3; do
+            yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install \
+              emulator platform-tools "platforms;android-34" "system-images;android-34;google_apis;x86_64" > /dev/null && exit 0
+            echo "::warning::Download $TRY failed."
+            sleep 5
+          done
+          exit 1
+
+      - name: Test on an emulator
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          script: mkdir -p out && python3 .github/probe/holds.py io.github.roronoazoroo.ikuzo out ${{ matrix.screen }} release/*.apk
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: holds-${{ matrix.screen }}
+          path: out/
