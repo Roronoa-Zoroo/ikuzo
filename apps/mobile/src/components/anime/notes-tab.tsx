@@ -4,6 +4,7 @@ import type { ComponentRef } from "react";
 import { Pressable, StyleSheet, TextInput, View } from "react-native";
 import type { StyleProp, TextInputProps, ViewStyle } from "react-native";
 
+import { Button } from "@/components/button";
 import { MaterialIcon } from "@/components/material-icon";
 import { Section } from "@/components/section";
 import { AppText } from "@/components/text";
@@ -11,7 +12,7 @@ import { Touchable } from "@/components/touchable";
 import { deleteNoteWithUndo } from "@/lib/episodes";
 import { library, useNotes } from "@/lib/store";
 import type { LibraryEntry } from "@/lib/store";
-import { colors, fontSize, radius, spacing, fontFamily } from "@/lib/theme";
+import { colors, fontSize, radius, spacing, TEXT_BASE } from "@/lib/theme";
 
 const styles = StyleSheet.create({
   episode: { flexGrow: 1, textAlign: "center", width: 64 },
@@ -20,19 +21,13 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
     borderRadius: radius.sm,
     color: colors.text,
-    fontFamily,
+    ...TEXT_BASE,
     fontSize: fontSize.md,
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
   },
   noteHeader: { alignItems: "center", flexDirection: "row", justifyContent: "space-between", marginBottom: spacing.sm },
-  save: {
-    alignItems: "center",
-    backgroundColor: colors.primary,
-    borderRadius: radius.sm,
-    marginTop: spacing.md,
-    paddingVertical: spacing.md,
-  },
+  save: { marginTop: spacing.md },
   tab: { gap: spacing.md, paddingVertical: spacing.md },
   text: { flexGrow: 1, minHeight: 80, textAlignVertical: "top" },
   textField: { flex: 1 },
@@ -112,11 +107,7 @@ export const NotesTab = ({ anime, entry }: { anime: AnimeDetail; entry: LibraryE
             value={text}
           />
         </View>
-        <Touchable accessibilityRole="button" onPress={submit} style={styles.save}>
-          <AppText color={colors.textStrong} variant="label">
-            Save note
-          </AppText>
-        </Touchable>
+        <Button label="Save note" onPress={submit} style={styles.save} tone="primary" />
       </Section>
 
       {notes.map((note) => (

@@ -64,7 +64,7 @@ const styles = StyleSheet.create({
     paddingRight: spacing.sm,
     paddingVertical: spacing.xs,
   },
-  button: { borderRadius: radius.sm, paddingHorizontal: spacing.md, paddingVertical: spacing.md },
+  button: { borderRadius: radius.pill, overflow: "hidden", paddingHorizontal: spacing.md, paddingVertical: 10 },
   root: { left: spacing.md, position: "absolute", right: spacing.md },
   text: { flex: 1, paddingVertical: spacing.sm },
 });

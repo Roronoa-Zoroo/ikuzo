@@ -3,23 +3,16 @@ import { useMemo } from "react";
 import { StyleSheet, View } from "react-native";
 
 import { AnimeRow } from "@/components/anime-row";
+import { Button } from "@/components/button";
 import { Header } from "@/components/header";
 import { RowList } from "@/components/row-list";
 import { EmptyState } from "@/components/states";
-import { AppText } from "@/components/text";
-import { Touchable } from "@/components/touchable";
 import { watchNextEpisode } from "@/lib/episodes";
 import { openAnime } from "@/lib/nav";
 import { useEntries } from "@/lib/store";
-import { colors, radius, spacing } from "@/lib/theme";
+import { colors } from "@/lib/theme";
 
 const styles = StyleSheet.create({
-  plus: {
-    backgroundColor: colors.primary,
-    borderRadius: radius.sm,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-  },
   screen: { backgroundColor: colors.background, flex: 1 },
 });
 
@@ -55,19 +48,15 @@ const ContinueScreen = () => {
             }}
             progress={item.progress}
             trailing={
-              <Touchable
+              <Button
                 accessibilityLabel={`Watched episode ${item.progress + 1}`}
-                accessibilityRole="button"
-                hitSlop={6}
+                label="+1"
                 onPress={() => {
                   watchNextEpisode(item.key);
                 }}
-                style={styles.plus}
-              >
-                <AppText color={colors.textStrong} variant="label">
-                  +1
-                </AppText>
-              </Touchable>
+                small
+                tone="primary"
+              />
             }
           />
         )}

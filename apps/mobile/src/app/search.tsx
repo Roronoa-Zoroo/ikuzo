@@ -8,18 +8,18 @@ import type { TextInputInstance } from "react-native";
 
 import { NextPageFooter } from "@/components/anime-results";
 import { AnimeRow } from "@/components/anime-row";
+import { Button } from "@/components/button";
 import { Header } from "@/components/header";
 import { RowList } from "@/components/row-list";
 import { FilterChips, hasFilters, NO_FILTERS, passesFilters } from "@/components/search-filters";
 import type { SearchFilters } from "@/components/search-filters";
 import { EmptyState } from "@/components/states";
 import { AppText } from "@/components/text";
-import { Touchable } from "@/components/touchable";
 import { openAnime } from "@/lib/nav";
 import { useGenres, useSearch } from "@/lib/queries";
 import { animeKey, useBookmarks, useEntries, useEntryLookup, useSettings, WATCH_STATUS_LABELS } from "@/lib/store";
 import type { EntryLookupFn, LibraryEntry, SavedAnime } from "@/lib/store";
-import { colors, radius, spacing, fontFamily } from "@/lib/theme";
+import { colors, radius, spacing, TEXT_BASE } from "@/lib/theme";
 import { useAfterTransition } from "@/lib/use-after-transition";
 
 /** Pause after the last key press before asking the server, so typing a title sends one request. */
@@ -41,18 +41,12 @@ const styles = StyleSheet.create({
     backgroundColor: colors.card,
     borderRadius: radius.md,
     color: colors.text,
-    fontFamily,
+    ...TEXT_BASE,
     margin: spacing.md,
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.md,
   },
   notice: { alignItems: "center", gap: spacing.sm, paddingHorizontal: spacing.xl, paddingVertical: spacing.lg },
-  retry: {
-    backgroundColor: colors.card,
-    borderRadius: radius.md,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.sm,
-  },
   screen: { backgroundColor: colors.background, flex: 1 },
 });
 
@@ -163,11 +157,7 @@ const Heading = ({ title, busy }: { title: string; busy: boolean }) => (
 const Notice = ({ text, onRetry }: { text: string; onRetry?: () => void }) => (
   <View style={styles.notice}>
     <AppText variant="caption">{text}</AppText>
-    {onRetry === undefined ? null : (
-      <Touchable accessibilityRole="button" onPress={onRetry} style={styles.retry}>
-        <AppText variant="label">Try again</AppText>
-      </Touchable>
-    )}
+    {onRetry === undefined ? null : <Button label="Try again" onPress={onRetry} />}
   </View>
 );
 

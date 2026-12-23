@@ -1,6 +1,6 @@
 import { Image } from "expo-image";
 import { useState } from "react";
-import { ActivityIndicator, Alert, StyleSheet, View } from "react-native";
+import { Alert, StyleSheet, View } from "react-native";
 
 import { useAccount } from "@/lib/account";
 import type { SyncOp } from "@/lib/account";
@@ -17,9 +17,9 @@ import type { ListCounts, PullSummary } from "@/lib/sync";
 import { colors, radius, spacing } from "@/lib/theme";
 import { useNow } from "@/lib/use-now";
 
+import { Button } from "./button";
 import { Section } from "./section";
 import { AppText } from "./text";
-import { Touchable } from "./touchable";
 
 const MINUTE_MS = 60_000;
 const MINUTES_PER_HOUR = 60;
@@ -29,17 +29,8 @@ const styles = StyleSheet.create({
   account: { alignItems: "center", flexDirection: "row", gap: spacing.md },
   accountText: { flex: 1, gap: 2 },
   avatar: { backgroundColor: colors.surface, borderRadius: radius.pill, height: AVATAR_SIZE, width: AVATAR_SIZE },
-  button: {
-    alignItems: "center",
-    borderColor: colors.border,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-  },
   divider: { backgroundColor: colors.border, height: 1 },
   error: { color: colors.danger },
-  primary: { backgroundColor: colors.primary, borderColor: colors.primary },
   row: { alignItems: "center", flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
   stack: { gap: spacing.md },
 });
@@ -56,32 +47,6 @@ const describeAgo = (at: number | undefined, now: number): string => {
 };
 
 const errorText = (error: unknown): string => (error instanceof Error ? error.message : "Something went wrong");
-
-interface ButtonProps {
-  label: string;
-  onPress: () => void;
-  primary?: boolean;
-  busy?: boolean;
-}
-
-const Button = ({ label, onPress, primary = false, busy = false }: ButtonProps) => (
-  <Touchable
-    accessibilityRole="button"
-    accessibilityState={{ busy }}
-    disabled={busy}
-    hitSlop={5}
-    onPress={onPress}
-    style={[styles.button, primary ? styles.primary : null]}
-  >
-    {busy ? (
-      <ActivityIndicator color={colors.text} />
-    ) : (
-      <AppText color={primary ? colors.textStrong : colors.text} variant="label">
-        {label}
-      </AppText>
-    )}
-  </Touchable>
-);
 
 const plural = (count: number, word: string): string => `${count} ${word}${count === 1 ? "" : "s"}`;
 
@@ -153,7 +118,7 @@ const PendingChoice = () => {
         onPress={() => {
           askListChoice();
         }}
-        primary
+        tone="primary"
       />
     </>
   );
@@ -186,7 +151,7 @@ const HeldDeletes = () => {
             void approveHeldDeletes();
           }}
         />
-        <Button label="Keep for now" onPress={dismissHeldDeletes} primary />
+        <Button label="Keep for now" onPress={dismissHeldDeletes} tone="primary" />
       </View>
     </>
   );
@@ -234,7 +199,7 @@ const Account = () => {
       onPress={() => {
         void onConnect();
       }}
-      primary
+      tone="primary"
     />
   );
 

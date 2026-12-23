@@ -7,7 +7,7 @@ import { scheduleOnRN } from "react-native-worklets";
 import { endFlight, useFlight } from "@/lib/flight";
 import type { Flight } from "@/lib/flight";
 import { duration, easing } from "@/lib/motion";
-import { colors, fontFamily, fontSize } from "@/lib/theme";
+import { colors, fontSize, TEXT_BASE } from "@/lib/theme";
 
 /** The frame around the picture, stretched to the size of the poster on the card or the page. */
 const FRAME_WIDTH = 120;
@@ -37,7 +37,7 @@ const styles = StyleSheet.create({
   // Looks like the title on a show's page: that is where it stops, or starts.
   title: {
     color: colors.textStrong,
-    fontFamily,
+    ...TEXT_BASE,
     fontSize: TITLE_SIZE,
     fontWeight: "700",
     left: 0,

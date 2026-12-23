@@ -19,6 +19,9 @@ export const colors = {
   card: "#172233",
   cardPressed: "#1e2b40",
   danger: "#ef5350",
+  /** Buttons that remove something: a hint of red behind readable red text. */
+  dangerMuted: "rgba(239, 83, 80, 0.16)",
+  dangerText: "#ff9a97",
   overlay: "rgba(5, 9, 18, 0.72)",
   /** Filled buttons, dark enough for white text (textStrong). */
   primary: "#1976d2",
@@ -33,6 +36,8 @@ export const colors = {
   /** The light confirmation bar at the bottom, and its button. */
   toast: "#e2e3e5",
   toastAction: "#0d5aa7",
+  /** Buttons that are not the main thing to do. */
+  tonal: "#22344f",
   warning: "#f5a524",
 } as const;
 
@@ -59,3 +64,9 @@ export const fontSize = {
   xl: 20,
   xs: 11,
 } as const;
+
+/**
+ * For every text style. Google Sans has room for tall scripts above and below its letters, and Android
+ * adds all of it around a text by default: one line then takes the space of two.
+ */
+export const TEXT_BASE = { fontFamily, includeFontPadding: false } as const;

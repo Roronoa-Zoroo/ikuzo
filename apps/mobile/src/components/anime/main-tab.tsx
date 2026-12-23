@@ -7,8 +7,7 @@ import { StyleSheet, View } from "react-native";
 // Not React Native's list: a quick flick on that one would change tabs, see AnimeCarousel.
 
 import { AnimeCarousel } from "@/components/anime-carousel";
-import { MaterialIcon } from "@/components/material-icon";
-import type { IconName } from "@/components/material-icon";
+import { Button } from "@/components/button";
 import { PosterTile } from "@/components/poster-tile";
 import { Section } from "@/components/section";
 import { SkeletonLines, SkeletonTiles } from "@/components/skeleton";
@@ -42,7 +41,8 @@ const CHARACTER_PREVIEW = 12;
 const CHARACTER_TILE_WIDTH = 110;
 
 const styles = StyleSheet.create({
-  buttonText: { color: colors.textStrong, fontSize: 14, fontWeight: "700", letterSpacing: 1.25 },
+  button: { flex: 1 },
+  buttons: { flexDirection: "row", gap: spacing.sm },
   carousel: { gap: spacing.md, paddingHorizontal: spacing.lg },
   center: { alignItems: "center", gap: spacing.sm },
   controls: {
@@ -62,35 +62,8 @@ const styles = StyleSheet.create({
   infoLabel: { width: 96 },
   infoRow: { flexDirection: "row", gap: spacing.md },
   infoValue: { flex: 1 },
-  linkButton: {
-    alignItems: "center",
-    backgroundColor: "#0c1220",
-    borderColor: colors.textStrong,
-    borderRadius: 12,
-    borderWidth: 1.5,
-    flexDirection: "row",
-    gap: spacing.sm,
-    paddingHorizontal: 10,
-    paddingVertical: 7,
-  },
-  linkLabel: { color: colors.textStrong, fontSize: 14, fontWeight: "600" },
-  links: { flexDirection: "row", flexWrap: "wrap", gap: spacing.md, justifyContent: "center", marginTop: spacing.sm },
-  // anYme's MaterialButton: 4dp corners, about 36dp tall.
-  outlineButton: {
-    alignItems: "center",
-    borderColor: colors.primary,
-    borderRadius: 4,
-    borderWidth: 1.5,
-    paddingVertical: 7.5,
-  },
+  links: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm, justifyContent: "center", marginTop: spacing.sm },
   pad: { paddingHorizontal: spacing.lg },
-  primaryButton: {
-    alignItems: "center",
-    backgroundColor: colors.primary,
-    borderRadius: 4,
-    elevation: 2,
-    paddingVertical: 9,
-  },
   statLabel: { color: colors.textStrong, fontSize: 14, fontWeight: "700" },
   statRow: { flexDirection: "row", justifyContent: "space-between" },
   statTile: { alignItems: "center", borderRadius: radius.sm, flex: 1, gap: 2, paddingVertical: spacing.xs },
@@ -153,26 +126,21 @@ const ListControls = ({ anime, entry, bookmarked }: ShowProps & { bookmarked: bo
         />
       </View>
       {entry === undefined ? (
-        <Touchable accessibilityRole="button" hitSlop={5} onPress={openEditor} style={styles.primaryButton}>
-          <AppText style={styles.buttonText}>ADD TO LIST</AppText>
-        </Touchable>
+        <Button icon="add" label="Add to list" onPress={openEditor} tone="primary" />
       ) : (
-        <>
-          <Touchable
+        <View style={styles.buttons}>
+          <Button
             accessibilityLabel="Watched one more episode"
-            accessibilityRole="button"
-            hitSlop={5}
+            icon="add"
+            label="1 episode"
             onPress={() => {
               watchNextEpisode(key);
             }}
-            style={styles.primaryButton}
-          >
-            <AppText style={styles.buttonText}>+1</AppText>
-          </Touchable>
-          <Touchable accessibilityRole="button" hitSlop={5} onPress={openEditor} style={styles.outlineButton}>
-            <AppText style={styles.buttonText}>UPDATE</AppText>
-          </Touchable>
-        </>
+            style={styles.button}
+            tone="primary"
+          />
+          <Button icon="create-outline" label="Update" onPress={openEditor} style={styles.button} />
+        </View>
       )}
       <UpdateSheet
         anime={anime}
@@ -209,18 +177,15 @@ const NextEpisodeCard = ({ anime, entry }: ShowProps) => {
             </AppText>
           </>
         )}
-        <Touchable
+        <Button
           accessibilityRole="switch"
           accessibilityState={{ checked: notify }}
-          hitSlop={11}
+          icon={notify ? "notifications" : "notifications-outline"}
+          label={notify ? "Notifications on" : "Get notified"}
           onPress={() => {
             void setReminders(anime, !notify);
           }}
-        >
-          <AppText color={colors.accent} variant="heading">
-            {notify ? "Notifications on ✓" : "Get notified"}
-          </AppText>
-        </Touchable>
+        />
       </View>
     </Section>
   );
@@ -235,23 +200,6 @@ const InfoRow = ({ label, value }: { label: string; value?: string }) =>
       <AppText style={styles.infoValue}>{value}</AppText>
     </View>
   );
-
-const LinkButton = ({
-  icon,
-  iconColor = colors.textStrong,
-  label,
-  onPress,
-}: {
-  icon: IconName;
-  iconColor?: string;
-  label: string;
-  onPress: () => void;
-}) => (
-  <Touchable accessibilityRole="link" hitSlop={6} onPress={onPress} style={styles.linkButton}>
-    <MaterialIcon color={iconColor} name={icon} size={18} />
-    <AppText style={styles.linkLabel}>{label}</AppText>
-  </Touchable>
-);
 
 const localBroadcast = (anime: AnimeDetail): string | undefined => {
   if (anime.broadcast === undefined) {
@@ -301,28 +249,34 @@ const Info = ({ anime }: { anime: AnimeDetail }) => {
         </>
       ) : null}
       <View style={styles.links}>
-        <LinkButton
+        <Button
+          accessibilityRole="link"
           icon="logo-reddit"
           iconColor="#ff4500"
           label="Discuss"
           onPress={() => {
             void openLink(redditUrl(anime));
           }}
+          small
         />
-        <LinkButton
+        <Button
+          accessibilityRole="link"
           icon="open-outline"
           label={SOURCE_LABELS[anime.source]}
           onPress={() => {
             void openLink(anime.url);
           }}
+          small
         />
         {anime.trailerUrl === undefined ? null : (
-          <LinkButton
+          <Button
+            accessibilityRole="link"
             icon="logo-youtube"
             label="Trailer"
             onPress={() => {
               void openLink(anime.trailerUrl ?? "");
             }}
+            small
           />
         )}
       </View>

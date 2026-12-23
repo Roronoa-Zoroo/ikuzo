@@ -172,7 +172,7 @@ play() {
   fi
 
   # The update sheet, then the confirmation bar (a second one takes over the first).
-  if tap_on "ADD TO LIST"; then
+  if tap_on "Add to list"; then
     frames "update sheet opens"
     tap_on "Watching"
     drag 5 9 5 5 300

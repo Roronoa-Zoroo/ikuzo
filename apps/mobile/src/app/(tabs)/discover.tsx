@@ -2,21 +2,20 @@ import type { BrowseList } from "@ikuzo/anime/types";
 import { SOURCE_LABELS } from "@ikuzo/anime/types";
 import { useMutation } from "@tanstack/react-query";
 import { router } from "expo-router";
-import { ActivityIndicator, Alert, ScrollView, StyleSheet, View } from "react-native";
+import { Alert, ScrollView, StyleSheet, View } from "react-native";
 
 import { AnimeCarousel } from "@/components/anime-carousel";
+import { Button } from "@/components/button";
 import { Header } from "@/components/header";
-import { MaterialIcon } from "@/components/material-icon";
 import { useSideMenu } from "@/components/side-menu";
 import { describeError } from "@/components/states";
 import { AppText } from "@/components/text";
-import { Touchable } from "@/components/touchable";
 import { capitalize, currentSeason } from "@/lib/format";
 import { openAnime } from "@/lib/nav";
 import { useBrowse, useSeasonal } from "@/lib/queries";
 import { getProvider } from "@/lib/sources";
 import { useSettings } from "@/lib/store";
-import { colors, radius, spacing } from "@/lib/theme";
+import { colors, spacing } from "@/lib/theme";
 
 const LISTS: { list: BrowseList; title: string }[] = [
   { list: "airing", title: "Airing now" },
@@ -28,19 +27,7 @@ const LISTS: { list: BrowseList; title: string }[] = [
 
 const styles = StyleSheet.create({
   content: { gap: spacing.md, paddingBottom: spacing.xl },
-  random: {
-    alignItems: "center",
-    backgroundColor: colors.primary,
-    borderRadius: radius.md,
-    flexDirection: "row",
-    gap: spacing.md,
-    justifyContent: "center",
-    marginHorizontal: spacing.md,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.md,
-  },
-  // Wraps beside the icon on narrow screens instead of pushing it out of the button.
-  randomLabel: { flexShrink: 1 },
+  random: { marginHorizontal: spacing.md },
   screen: { backgroundColor: colors.background, flex: 1 },
   source: { paddingHorizontal: spacing.lg },
 });
@@ -114,23 +101,15 @@ const DiscoverScreen = () => {
         <AppText style={styles.source} variant="caption">
           Showing {SOURCE_LABELS[source]} data · change it in the side menu
         </AppText>
-        <Touchable
-          accessibilityRole="button"
-          disabled={random.isPending}
+        <Button
+          busy={random.isPending}
+          icon="shuffle"
+          label="Random anime"
           onPress={() => {
             random.mutate();
           }}
           style={styles.random}
-        >
-          {random.isPending ? (
-            <ActivityIndicator color={colors.textStrong} />
-          ) : (
-            <MaterialIcon color={colors.textStrong} name="shuffle" size={22} />
-          )}
-          <AppText color={colors.textStrong} style={styles.randomLabel} variant="label">
-            Don&apos;t know what to watch? Random anime
-          </AppText>
-        </Touchable>
+        />
         <SeasonRow />
         {LISTS.map((item) => (
           <BrowseRow key={item.list} {...item} />

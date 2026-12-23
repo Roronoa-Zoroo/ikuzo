@@ -5,8 +5,9 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { confirmRemove } from "@/lib/episodes";
 import { displayTitle, library, useEntry, useSettings, WATCH_STATUS_LABELS, WATCH_STATUSES } from "@/lib/store";
-import { colors, fontSize, radius, spacing, fontFamily } from "@/lib/theme";
+import { colors, fontSize, radius, spacing, TEXT_BASE } from "@/lib/theme";
 
+import { Button } from "./button";
 import { MaterialIcon } from "./material-icon";
 import { SlidePanel } from "./slide-panel";
 import { AppText } from "./text";
@@ -21,7 +22,7 @@ interface UpdateSheetProps {
 const SCORES = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as const;
 
 const styles = StyleSheet.create({
-  button: { alignItems: "center", borderRadius: radius.md, flex: 1, paddingVertical: spacing.md },
+  button: { flex: 1 },
   buttons: { flexDirection: "row", gap: spacing.md, marginTop: spacing.md },
   chip: {
     alignItems: "center",
@@ -34,19 +35,17 @@ const styles = StyleSheet.create({
   },
   chipActive: { backgroundColor: colors.accentMuted, borderColor: colors.accent },
   content: { gap: spacing.md, padding: spacing.lg },
-  danger: { borderColor: colors.danger, borderWidth: 1 },
   input: {
     backgroundColor: colors.surface,
     borderRadius: radius.sm,
     color: colors.text,
-    fontFamily,
+    ...TEXT_BASE,
     fontSize: fontSize.lg,
     minWidth: 64,
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
     textAlign: "center",
   },
-  primary: { backgroundColor: colors.primary },
   sheet: {
     backgroundColor: colors.card,
     borderTopLeftRadius: radius.lg,
@@ -163,30 +162,24 @@ const Form = ({ anime, onClose }: Omit<UpdateSheetProps, "visible">) => {
 
       <View style={styles.buttons}>
         {entry === undefined ? null : (
-          <Touchable
-            accessibilityRole="button"
+          <Button
+            label="Remove"
             onPress={() => {
               confirmRemove(entry, displayTitle(anime, language), onClose);
             }}
-            style={[styles.button, styles.danger]}
-          >
-            <AppText color={colors.danger} variant="label">
-              Remove
-            </AppText>
-          </Touchable>
+            style={styles.button}
+            tone="danger"
+          />
         )}
-        <Touchable
-          accessibilityRole="button"
+        <Button
+          label="Save"
           onPress={() => {
             library.save(anime, { progress, score, status });
             onClose();
           }}
-          style={[styles.button, styles.primary]}
-        >
-          <AppText color={colors.textStrong} variant="label">
-            Save
-          </AppText>
-        </Touchable>
+          style={styles.button}
+          tone="primary"
+        />
       </View>
     </>
   );

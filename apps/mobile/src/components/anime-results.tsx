@@ -5,13 +5,13 @@ import { ActivityIndicator, StyleSheet, View } from "react-native";
 
 import { openAnime } from "@/lib/nav";
 import { animeKey, useEntryLookup } from "@/lib/store";
-import { colors, radius, spacing } from "@/lib/theme";
+import { colors, spacing } from "@/lib/theme";
 
 import { AnimeRow } from "./anime-row";
+import { Button } from "./button";
 import { RowList } from "./row-list";
 import { describeError, EmptyState, ErrorState, Loading } from "./states";
 import { AppText } from "./text";
-import { Touchable } from "./touchable";
 
 interface AnimeResultsProps {
   query: UseInfiniteQueryResult<InfiniteData<Paged<AnimeSummary>>>;
@@ -22,12 +22,6 @@ interface AnimeResultsProps {
 const styles = StyleSheet.create({
   footer: { alignItems: "center", gap: spacing.sm, padding: spacing.lg },
   message: { textAlign: "center" },
-  retry: {
-    backgroundColor: colors.card,
-    borderRadius: radius.md,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.sm,
-  },
 });
 
 /** The end of an infinite list: a spinner while the next page loads, or a retry when it failed. */
@@ -54,15 +48,12 @@ export const NextPageFooter = ({
       <AppText style={styles.message} variant="caption">
         {describeError(query.error)}
       </AppText>
-      <Touchable
-        accessibilityRole="button"
+      <Button
+        label="Try again"
         onPress={() => {
           void query.fetchNextPage();
         }}
-        style={styles.retry}
-      >
-        <AppText variant="label">Try again</AppText>
-      </Touchable>
+      />
     </View>
   );
 };

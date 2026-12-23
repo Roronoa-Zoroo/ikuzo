@@ -52,7 +52,7 @@ for PAGE in $PAGES; do
   if [ "$PAGE" = "anime/anilist/21" ]; then
     # Its first tab has to be on screen, not only the banner above it.
     adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
-    if ! adb exec-out cat /sdcard/ui.xml | grep -q 'text="ADD TO LIST"'; then
+    if ! adb exec-out cat /sdcard/ui.xml | grep -q 'text="Add to list"'; then
       echo "::error::A show opened without its content."
       FAILED=1
     fi

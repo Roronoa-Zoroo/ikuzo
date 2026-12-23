@@ -209,7 +209,7 @@ def fill_list():
     for show in (21, 16498, 101922, 1535, 113415, 20, 11061, 5114):
         shell(f"am start -W -a android.intent.action.VIEW -d ikuzo://anime/anilist/{show} {PACKAGE}")
         time.sleep(3)
-        if tap("ADD TO LIST"):
+        if tap("Add to list"):
             tap("Watching")
             shell(f"input swipe {WIDTH // 2} {round(HEIGHT * 0.9)} {WIDTH // 2} {round(HEIGHT * 0.5)} 300")
             time.sleep(SETTLE)

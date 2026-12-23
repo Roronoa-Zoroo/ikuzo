@@ -2,7 +2,7 @@ import type { ComponentRef, Ref } from "react";
 import { Text } from "react-native";
 import type { TextProps } from "react-native";
 
-import { colors, fontFamily, fontSize } from "@/lib/theme";
+import { colors, fontSize, TEXT_BASE } from "@/lib/theme";
 
 type Variant = "title" | "heading" | "body" | "label" | "caption";
 
@@ -21,5 +21,5 @@ export interface AppTextProps extends TextProps {
 }
 
 export const AppText = ({ variant = "body", color, style, ...props }: AppTextProps) => (
-  <Text style={[{ fontFamily }, VARIANTS[variant], color === undefined ? null : { color }, style]} {...props} />
+  <Text style={[TEXT_BASE, VARIANTS[variant], color === undefined ? null : { color }, style]} {...props} />
 );

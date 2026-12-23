@@ -6,9 +6,12 @@ import { useEffect, useState } from "react";
 import { Alert, ScrollView, StyleSheet, Switch, View } from "react-native";
 
 import { AccountSection } from "@/components/account-section";
+import { Button } from "@/components/button";
 import { ChipRow } from "@/components/chips";
 import type { ChipOption } from "@/components/chips";
 import { Header } from "@/components/header";
+import { MaterialIcon } from "@/components/material-icon";
+import type { IconName } from "@/components/material-icon";
 import { Section } from "@/components/section";
 import { AppText } from "@/components/text";
 import { showToast } from "@/components/toast";
@@ -22,7 +25,7 @@ import { allowOnTimeReminders, canRemindOnTime } from "@/lib/notifications";
 import { anidb } from "@/lib/sources";
 import { library, useSettings } from "@/lib/store";
 import type { TitleLanguage } from "@/lib/store";
-import { colors, radius, spacing } from "@/lib/theme";
+import { colors, spacing } from "@/lib/theme";
 
 const LANGUAGES: ChipOption<TitleLanguage>[] = [
   { label: "Romaji", value: "romaji" },
@@ -30,17 +33,18 @@ const LANGUAGES: ChipOption<TitleLanguage>[] = [
 ];
 
 const styles = StyleSheet.create({
-  button: {
+  /** As wide as the card, so the whole line can be tapped. */
+  action: {
     alignItems: "center",
-    borderColor: colors.border,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    paddingVertical: spacing.md,
+    flexDirection: "row",
+    gap: spacing.md,
+    height: 48,
+    marginHorizontal: -spacing.lg,
+    paddingHorizontal: spacing.lg,
   },
   /** A setting chosen with chips: its label, then the chips. */
   choice: { gap: spacing.sm },
   content: { gap: spacing.md, paddingVertical: spacing.md },
-  danger: { borderColor: colors.danger },
   row: { alignItems: "center", flexDirection: "row", gap: spacing.md, justifyContent: "space-between" },
   rowText: { flex: 1, gap: 2 },
   screen: { backgroundColor: colors.background, flex: 1 },
@@ -58,25 +62,28 @@ const Row = ({ label, detail, children }: { label: string; detail?: string; chil
   </View>
 );
 
-const Button = ({
+/** Something to do, as a line of the card it belongs to. */
+const ActionRow = ({
+  icon,
   label,
   onPress,
   tone = "default",
 }: {
+  icon: IconName;
   label: string;
   onPress: () => void;
   tone?: "default" | "danger";
-}) => (
-  <Touchable
-    accessibilityRole="button"
-    onPress={onPress}
-    style={[styles.button, tone === "danger" ? styles.danger : null]}
-  >
-    <AppText color={tone === "danger" ? colors.danger : colors.text} variant="label">
-      {label}
-    </AppText>
-  </Touchable>
-);
+}) => {
+  const color = tone === "danger" ? colors.dangerText : colors.text;
+  return (
+    <Touchable accessibilityRole="button" onPress={onPress} style={styles.action}>
+      <MaterialIcon color={tone === "danger" ? color : colors.textMuted} name={icon} size={20} />
+      <AppText color={color} variant="label">
+        {label}
+      </AppText>
+    </Touchable>
+  );
+};
 
 const errorText = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
@@ -207,7 +214,8 @@ const UndoRestoreButton = () => {
     setRestoredAt(await undoableRestoreAt());
   };
   return (
-    <Button
+    <ActionRow
+      icon="undo"
       label="Undo last restore"
       onPress={() => {
         Alert.alert(
@@ -242,7 +250,8 @@ const BackupSection = () => {
           ? "Your list lives on MyAnimeList. Backups keep your notes, bookmarks and favourites too. To restore a list from a backup, disconnect your account first."
           : "Your list lives only on this phone. Export it now and then, or before switching phones. Backups also keep your notes, bookmarks and favourites."}
       </AppText>
-      <Button
+      <ActionRow
+        icon="share-social-outline"
         label="Export backup file"
         onPress={() => {
           void exportBackup();
@@ -250,14 +259,16 @@ const BackupSection = () => {
       />
       {connected ? null : (
         <>
-          <Button
+          <ActionRow
+            icon="restore"
             label="Restore from file"
             onPress={() => {
               void restoreFromFile();
             }}
             tone="danger"
           />
-          <Button
+          <ActionRow
+            icon="paste"
             label="Restore from clipboard"
             onPress={() => {
               void restoreFromClipboard();
@@ -381,13 +392,15 @@ const SettingsScreen = () => {
             comes from AniList, MyAnimeList (its official API, with Jikan for characters, reviews and songs) and AniDB.
             Ikuzo is not affiliated with any of them.
           </AppText>
-          <Button
+          <ActionRow
+            icon="logo-github"
             label="Source code on GitHub"
             onPress={() => {
               void openLink("https://github.com/Roronoa-Zoroo/ikuzo");
             }}
           />
-          <Button
+          <ActionRow
+            icon="open-outline"
             label="Jikan API"
             onPress={() => {
               void openLink("https://jikan.moe");

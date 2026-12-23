@@ -1,20 +1,14 @@
 import { HttpError } from "@ikuzo/anime/errors";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
 
-import { colors, radius, spacing } from "@/lib/theme";
+import { colors, spacing } from "@/lib/theme";
 
+import { Button } from "./button";
 import { MaterialIcon } from "./material-icon";
 import type { IconName } from "./material-icon";
 import { AppText } from "./text";
-import { Touchable } from "./touchable";
 
 const styles = StyleSheet.create({
-  button: {
-    backgroundColor: colors.card,
-    borderRadius: radius.md,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.sm,
-  },
   center: { alignItems: "center", flex: 1, gap: spacing.md, justifyContent: "center", padding: spacing.xl },
   message: { textAlign: "center" },
 });
@@ -59,11 +53,7 @@ export const ErrorState = ({ error, onRetry }: { error: unknown; onRetry?: () =>
     <AppText style={styles.message} variant="caption">
       {describeError(error)}
     </AppText>
-    {onRetry === undefined ? null : (
-      <Touchable accessibilityRole="button" hitSlop={6} onPress={onRetry} style={styles.button}>
-        <AppText variant="label">Try again</AppText>
-      </Touchable>
-    )}
+    {onRetry === undefined ? null : <Button label="Try again" onPress={onRetry} />}
   </View>
 );
 
