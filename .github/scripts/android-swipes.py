@@ -365,7 +365,10 @@ def changed(first, second):
 
 
 def hold_and_move(screen, tabs, home):
-    """A finger that comes to rest on the page and then moves on, without letting go, still moves it."""
+    """A finger that comes to rest on the page and then moves on, without letting go, still moves it.
+
+    Version 0.1.85 failed half of these: see lib/use-glide-guard.ts.
+    """
     x, y, far = WIDTH // 2, round(HEIGHT * 0.6), 130 * DP
     held, moved = "/data/local/tmp/held", "/data/local/tmp/moved"
     down, up = finger("DOWN", x, y), f"input swipe {x} {round(HEIGHT * 0.5)} {x} {round(HEIGHT * 0.8)} 80"
