@@ -197,11 +197,33 @@ def test_home():
     run("home", HOME_TABS, HEIGHT * 0.55)
 
 
+def why_gone():
+    """Notes the crashes of the app, and why Android ended it."""
+    crashes = shell("logcat -b crash -d")
+    with open(f"{OUT}/gone.txt", "w", encoding="utf-8") as file:
+        file.write(crashes + shell(f"dumpsys activity exit-info {PACKAGE}"))
+    return PACKAGE in crashes
+
+
+def stay_in_app(moment):
+    """Stops the test when the app is not on screen: whatever follows would swipe over something else."""
+    if PACKAGE in shell("dumpsys window | grep mCurrentFocus"):
+        return
+    screenshot(f"{PART}-gone")
+    print(f"::error::The app left the screen {moment}{' after a crash' if why_gone() else ''}. See gone.txt.")
+    sys.exit(1)
+
+
 def fill_list():
     """Puts shows on Home's first list."""
     for show in (21, 16498, 101922, 1535, 113415, 20, 11061, 5114):
         shell(f"am start -W -a android.intent.action.VIEW -d ikuzo://anime/anilist/{show} {PACKAGE}")
         time.sleep(3)
+        # The Back key below would leave the app if the page were not there yet.
+        for _ in range(10):
+            if on_screen("OPTIONS"):
+                break
+            time.sleep(1)
         if tap("Add to list"):
             tap("Watching")
             shell(f"input swipe {WIDTH // 2} {round(HEIGHT * 0.9)} {WIDTH // 2} {round(HEIGHT * 0.5)} 300")
@@ -209,6 +231,7 @@ def fill_list():
             tap("Save")
         shell("input keyevent KEYCODE_BACK")
         time.sleep(SETTLE)
+        stay_in_app(f"while show {show} was added")
     go_to(HOME_TABS, 0)
     screenshot("home-list")
 
@@ -475,7 +498,11 @@ TESTS = {
     "list": test_list,
     "show": test_show,
 }
+shell("logcat -b crash -c")
 TESTS[PART]()
+stay_in_app("during the swipes")
+if why_gone():
+    failures.append("the app crashed, see gone.txt")
 
 if failures:
     print("::error::Swipes that did not work: " + "; ".join(failures))
