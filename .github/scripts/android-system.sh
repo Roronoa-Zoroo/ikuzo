@@ -48,20 +48,25 @@ fi
 
 echo "Reminders"
 read -r WIDTH HEIGHT < <(adb shell wm size | sed -E 's/.*: ([0-9]+)x([0-9]+).*/\1 \2/')
-settings() {
+# Opens Settings and scrolls down to its end, or until the button is there. Screens are kept as $1-*.png.
+offers_reminders() {
   open settings
-  adb shell input swipe "$((WIDTH / 2))" "$((HEIGHT * 7 / 10))" "$((WIDTH / 2))" "$((HEIGHT * 4 / 10))" 600
-  sleep 2
+  for STEP in 1 2 3 4 5 6; do
+    shows "Get reminders on time" "$1-$STEP" && return 0
+    adb shell input swipe "$((WIDTH / 2))" "$((HEIGHT * 7 / 10))" "$((WIDTH / 2))" "$((HEIGHT * 3 / 10))" 800
+    sleep 2
+  done
+  return 1
 }
-settings
-shows "Get reminders on time" reminders-late || fail "Settings does not offer reminders on time."
+offers_reminders reminders-late || fail "Settings does not offer reminders on time."
 adb shell input keyevent KEYCODE_BACK
 adb shell appops set "$PACKAGE" SCHEDULE_EXACT_ALARM allow
 sleep 3
-settings
-if shows "Get reminders on time" reminders-allowed; then
+if offers_reminders reminders-allowed; then
   fail "Settings still offers reminders on time with the permission."
 fi
+# The end of Settings has to be on the screen, or the button was not looked for everywhere.
+shows "Jikan API" reminders-end || fail "Settings was not scrolled to its end."
 
 echo "Backup"
 # The test transport keeps the backup on the emulator, where it can be read.

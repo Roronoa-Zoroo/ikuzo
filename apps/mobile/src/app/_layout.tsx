@@ -1,4 +1,4 @@
-import { parseJson } from "@ikuzo/anime/http";
+import { parseJson, setConnected } from "@ikuzo/anime/http";
 import { focusManager, onlineManager, QueryClientProvider } from "@tanstack/react-query";
 import * as Network from "expo-network";
 import { Stack } from "expo-router";
@@ -153,6 +153,7 @@ const useRefetchOnReturn = () => {
  */
 const watchConnection = () => {
   if (Platform.OS === "web") {
+    onlineManager.subscribe(setConnected);
     return;
   }
   onlineManager.setEventListener((setOnline) => {
@@ -172,6 +173,7 @@ const watchConnection = () => {
       subscription.remove();
     };
   });
+  onlineManager.subscribe(setConnected);
 };
 
 watchConnection();

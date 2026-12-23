@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { createRateLimiter, fetchWithTimeout, RequestCancelledError } from "./http";
+import { createRateLimiter, fetchWithTimeout, RequestCancelledError, setConnected } from "./http";
 
 const INTERVAL = 700;
 
@@ -103,5 +103,15 @@ describe("fetchWithTimeout", () => {
     ).rejects.toBeInstanceOf(RequestCancelledError);
     controller.abort();
     await left;
+  });
+
+  it("gives up sooner while the phone has no connection", async () => {
+    vi.stubGlobal("fetch", silentServer);
+    setConnected(false);
+    const offline = expect(fetchWithTimeout("https://example.org/a")).rejects.toThrow("within 2s");
+    setConnected(true);
+    const online = expect(fetchWithTimeout("https://example.org/a")).rejects.toThrow("within 8s");
+    await vi.runAllTimersAsync();
+    await Promise.all([offline, online]);
   });
 });

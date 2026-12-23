@@ -94,7 +94,7 @@ All writes go through the `library` object at the bottom of `lib/store.ts` (`lib
 
 - `staleTime` decides how long data is used before asking again; show pages use anYme's rule (an hour for upcoming shows, two weeks for old finished ones).
 - A **persister** saves each show page to storage, so pages open offline. They have a database of their own (`lib/pages.ts`), which keeps the pages used last, up to about 50 MB. Android's cloud backup leaves it out (`plugins/with-backup-rules.ts`): above 25 MB Android stops backing up the app, list included.
-- `onlineManager` (set up in `app/_layout.tsx` with expo-network) knows when the connection is back, so pages that failed load by themselves.
+- `onlineManager` (set up in `app/_layout.tsx` with expo-network) knows when the connection is back, so pages that failed load by themselves. Without one, requests give up after 2 seconds instead of 8, so a page soon says so.
 - The `signal` a query function gets is passed on for searches and the parts of a show page. When nobody waits for the answer any more, the request is dropped before it is sent.
 - `networkMode: "offlineFirst"` shows saved data straight away.
 - `shouldRetry` does not retry requests the server refused.

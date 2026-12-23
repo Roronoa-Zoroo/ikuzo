@@ -134,15 +134,28 @@ const retryDelay = (response: Response, attempt: number): number | undefined => 
 
 /** A server that has not answered by now is treated as unreachable instead of hanging the screen. */
 const REQUEST_TIMEOUT_MS = 8000;
+/** Without a connection there is little to wait for. A try is still made, as the phone may be wrong. */
+const OFFLINE_TIMEOUT_MS = 2000;
 
-/** fetch that gives up after REQUEST_TIMEOUT_MS, without retries (for APIs that ban retrying clients). */
+let timeoutMs = REQUEST_TIMEOUT_MS;
+
+/**
+ * Tells requests whether the phone has a connection. A request sent just after losing it can go out
+ * over the old connection and would otherwise wait for the whole timeout.
+ */
+export const setConnected = (connected: boolean): void => {
+  timeoutMs = connected ? REQUEST_TIMEOUT_MS : OFFLINE_TIMEOUT_MS;
+};
+
+/** fetch that gives up when there is no answer in time, without retries (for APIs that ban retrying clients). */
 export const fetchWithTimeout = async (url: string, init?: RequestInit): Promise<Response> => {
   const cancelled = init?.signal ?? undefined;
+  const limit = timeoutMs;
   const controller = new AbortController();
   const stop = () => {
     controller.abort();
   };
-  const timer = setTimeout(stop, REQUEST_TIMEOUT_MS);
+  const timer = setTimeout(stop, limit);
   cancelled?.addEventListener("abort", stop);
   try {
     if (cancelled?.aborted === true) {
@@ -154,7 +167,7 @@ export const fetchWithTimeout = async (url: string, init?: RequestInit): Promise
       throw new RequestCancelledError();
     }
     if (controller.signal.aborted) {
-      throw new Error(`No answer from ${new URL(url).host} within ${REQUEST_TIMEOUT_MS / MS_PER_SECOND}s`, {
+      throw new Error(`No answer from ${new URL(url).host} within ${limit / MS_PER_SECOND}s`, {
         cause: error,
       });
     }
