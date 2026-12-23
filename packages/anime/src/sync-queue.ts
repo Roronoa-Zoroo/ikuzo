@@ -14,10 +14,6 @@ export interface SyncOp {
   at: number;
   /** Not sent before this time (removals wait, so Undo can cancel them). */
   notBefore?: number;
-  /** One of many removals at once: waits for the user's OK in Settings. */
-  held?: boolean;
-  /** The user confirmed this held change; it is not held again. */
-  approved?: boolean;
   /** MyAnimeList did not have this show (yet) when it was last tried. */
   notListed?: boolean;
 }
@@ -25,30 +21,12 @@ export interface SyncOp {
 /**
  * Folds a new change into the pending one for the same show:
  * - save + save sends the union of the fields.
- * - anything + remove is a removal (still held if the pending removal was).
- * - remove + save (added again) replaces the removal.
+ * - Otherwise the new change replaces it: a removal needs no fields, and a show added again is not removed.
  */
-export const mergeOp = (previous: SyncOp | undefined, next: SyncOp): SyncOp => {
-  if (previous === undefined) {
-    return next;
-  }
-  if (next.kind === "remove") {
-    return {
-      ...next,
-      approved: previous.kind === "remove" ? previous.approved : undefined,
-      held: previous.kind === "remove" ? previous.held : next.held,
-    };
-  }
-  if (previous.kind === "remove") {
-    return next;
-  }
-  return {
-    ...next,
-    approved: previous.approved,
-    change: { ...previous.change, ...next.change },
-    held: previous.held,
-  };
-};
+export const mergeOp = (previous: SyncOp | undefined, next: SyncOp): SyncOp =>
+  previous?.kind === "save" && next.kind === "save"
+    ? { ...next, change: { ...previous.change, ...next.change } }
+    : next;
 
 /** Adds `ops` to `queue`, each merged with any pending op for the same show. */
 export const enqueueOps = (queue: readonly SyncOp[], ops: readonly SyncOp[]): SyncOp[] => {
@@ -60,15 +38,4 @@ export const enqueueOps = (queue: readonly SyncOp[], ops: readonly SyncOp[]): Sy
     byKey.set(op.key, merged);
   }
   return [...byKey.values()];
-};
-
-/**
- * Holds removals when there are more than `limit` at once, so a mistake (or a bug) can never
- * empty someone's list on MyAnimeList without them confirming it.
- */
-export const holdBulkRemovals = (queue: readonly SyncOp[], limit: number): SyncOp[] => {
-  const unconfirmed = (op: SyncOp): boolean => op.kind === "remove" && op.held !== true && op.approved !== true;
-  return queue.filter(unconfirmed).length > limit
-    ? queue.map((op) => (unconfirmed(op) ? { ...op, held: true } : op))
-    : [...queue];
 };

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { enqueueOps, holdBulkRemovals, mergeOp } from "./sync-queue";
+import { enqueueOps, mergeOp } from "./sync-queue";
 import type { SyncOp } from "./sync-queue";
 
 const op = (overrides: Partial<SyncOp> = {}): SyncOp => ({
@@ -12,9 +12,6 @@ const op = (overrides: Partial<SyncOp> = {}): SyncOp => ({
   ...overrides,
 });
 
-const removals = (count: number): SyncOp[] =>
-  Array.from({ length: count }, (_, index) => op({ key: `anilist:${index}`, kind: "remove" }));
-
 describe("mergeOp", () => {
   it("sends the union of changed fields", () => {
     expect(mergeOp(op({ change: { progress: 2 } }), op({ at: 2, change: { score: 8 } })).change).toEqual({
@@ -24,9 +21,8 @@ describe("mergeOp", () => {
   });
 
   it("lets Undo replace a pending removal", () => {
-    const merged = mergeOp(op({ held: true, kind: "remove" }), op({ at: 2, change: { progress: 3 } }));
-    expect(merged).toMatchObject({ kind: "save" });
-    expect(merged.held).toBeUndefined();
+    const merged = mergeOp(op({ kind: "remove" }), op({ at: 2, change: { progress: 3 } }));
+    expect(merged).toMatchObject({ change: { progress: 3 }, kind: "save" });
   });
 
   it("turns a pending save into a removal", () => {
@@ -47,20 +43,5 @@ describe("enqueueOps", () => {
       [op({ at: 2, change: { score: 8 } }), op({ at: 3, change: { progress: 3 } })]
     );
     expect(queue).toEqual([other, op({ at: 3, change: { progress: 3, score: 8 } })]);
-  });
-});
-
-describe("holdBulkRemovals", () => {
-  it("sends a few removals", () => {
-    expect(holdBulkRemovals(removals(5), 5).every((item) => item.held === undefined)).toBe(true);
-  });
-
-  it("holds many removals", () => {
-    expect(holdBulkRemovals(removals(6), 5).every((item) => item.held === true)).toBe(true);
-  });
-
-  it("does not hold removals the user approved", () => {
-    const approved = removals(6).map((item) => ({ ...item, approved: true }));
-    expect(holdBulkRemovals(approved, 5).every((item) => item.held === undefined)).toBe(true);
   });
 });

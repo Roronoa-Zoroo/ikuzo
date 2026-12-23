@@ -6,10 +6,8 @@ import { useAccount } from "@/lib/account";
 import type { SyncOp } from "@/lib/account";
 import {
   approveHeldDeletes,
-  approveHeldRemovals,
   connect,
   disconnect,
-  discardHeldRemovals,
   dismissHeldDeletes,
   pull,
   uploadLocalList,
@@ -167,37 +165,6 @@ const someTitles = (ops: readonly SyncOp[]): string =>
     .slice(0, 3)
     .map((op) => op.title)
     .join(", ")}${ops.length > 3 ? " and more" : ""}`;
-
-/** Bulk removals wait here for an explicit OK before they reach the account. */
-const HeldRemovals = () => {
-  const queue = useAccount((state) => state.queue);
-  const held = queue.filter((op) => op.held === true);
-  if (held.length === 0) {
-    return null;
-  }
-  const count = plural(held.length, "show");
-  return (
-    <>
-      <View style={styles.divider} />
-      <AppText variant="label">Waiting for your OK</AppText>
-      <AppText variant="caption">
-        {`${count} you deleted in Ikuzo will be removed from MyAnimeList: ${someTitles(held)}. Keeping them there brings them back into Ikuzo.`}
-      </AppText>
-      <View style={styles.row}>
-        <Button
-          label="Remove there too"
-          onPress={() => {
-            Alert.alert(`Remove ${count} from MyAnimeList?`, undefined, [
-              { style: "cancel", text: "Cancel" },
-              { onPress: approveHeldRemovals, style: "destructive", text: "Remove" },
-            ]);
-          }}
-        />
-        <Button label="Keep them" onPress={discardHeldRemovals} primary />
-      </View>
-    </>
-  );
-};
 
 /** Shows the account no longer lists, when there were suspiciously many at once. */
 const HeldDeletes = () => {
@@ -357,7 +324,6 @@ export const AccountSection = () => (
       <Account />
       <PendingChoice />
       <SyncStatus />
-      <HeldRemovals />
       <HeldDeletes />
     </View>
   </Section>

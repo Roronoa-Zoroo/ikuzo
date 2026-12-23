@@ -10,7 +10,6 @@ import {
   parseMalRedirect,
   refreshMalSession,
 } from "@ikuzo/anime/mal-account";
-import { holdBulkRemovals as holdRemovals } from "@ikuzo/anime/sync-queue";
 import type { ListChange, RemoteEntry, TrackerAccount, TrackerSession } from "@ikuzo/anime/trackers";
 import { getRandomBytes } from "expo-crypto";
 import * as WebBrowser from "expo-web-browser";
@@ -37,8 +36,6 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const FLUSH_DELAY_MS = 1500;
 /** Removals wait this long before they are sent, so Undo can still cancel them. */
 export const UNDO_WINDOW_MS = 10_000;
-/** More removals than this at once are held until the user confirms them. */
-const BULK_REMOVE_LIMIT = 5;
 /**
  * A pull that would remove more than this many shows (and this share of the list) from Ikuzo
  * waits for the user's OK: it is more likely an API hiccup or another account than real removals.
@@ -172,11 +169,6 @@ const scheduleFlush = (delay: number): void => {
   }, delay);
 };
 
-/** Holds removals when there are suspiciously many at once (see holdBulkRemovals). */
-const holdBulkRemovals = (): void => {
-  useAccount.getState().setQueue((queue) => holdRemovals(queue, BULK_REMOVE_LIMIT));
-};
-
 const isSame = (a: SyncOp, b: SyncOp): boolean => a.key === b.key && a.at === b.at;
 
 const removeOp = (op: SyncOp): void => {
@@ -218,10 +210,9 @@ export const flush = async (): Promise<void> => {
   let nextDue: number | undefined;
   let retry = false;
   try {
-    holdBulkRemovals();
     const { needsSignIn, queue, setNeedsSignIn } = useAccount.getState();
     const now = Date.now();
-    const sendable = isConnected() && !needsSignIn ? queue.filter((op) => op.held !== true) : [];
+    const sendable = isConnected() && !needsSignIn ? queue : [];
     for (const op of sendable.toSorted((a, b) => a.at - b.at)) {
       if (op.notBefore !== undefined && op.notBefore > now) {
         nextDue = Math.min(nextDue ?? op.notBefore, op.notBefore);
@@ -313,23 +304,6 @@ const queueChange = (change: LibraryChange): void => {
 
 /** Sends every list change made in Ikuzo to the connected account. */
 export const startSyncWatcher = (): (() => void) => onLibraryChange(queueChange);
-
-/** Sends the held removals. */
-export const approveHeldRemovals = (): void => {
-  useAccount
-    .getState()
-    .setQueue((queue) =>
-      queue.map((op) => (op.held === true ? { ...op, approved: true, held: undefined, notBefore: undefined } : op))
-    );
-  void flush();
-};
-
-/** Cancels held removals: the shows stay on the account and come back into Ikuzo with a sync. */
-export const discardHeldRemovals = (): void => {
-  useAccount.getState().setQueue((queue) => queue.filter((op) => op.held !== true));
-  // oxlint-disable-next-line no-use-before-define
-  void pullQuietly();
-};
 
 // ── Incoming list ───────────────────────────────────────────────────────────
 

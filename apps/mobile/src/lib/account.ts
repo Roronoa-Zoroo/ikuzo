@@ -50,7 +50,8 @@ interface TwoAccounts {
   main?: string;
   needsSignIn?: string[];
   profiles?: { anilist?: TrackerProfile; mal?: TrackerProfile };
-  queue?: (SyncOp & { tracker: string })[];
+  /** Many removals at once were held until the user confirmed them. */
+  queue?: (SyncOp & { held?: string; tracker: string })[];
 }
 
 /** Keeps the MyAnimeList account. An AniList one is let go; the list on the phone stays as it is. */
@@ -67,7 +68,10 @@ const keepMal = ({ profiles, queue, ...saved }: TwoAccounts): Partial<AccountSta
     lastSyncAt: wasCopy ? undefined : saved.lastSyncAt,
     needsSignIn: saved.needsSignIn?.includes("mal") ?? false,
     profile: profiles.mal,
-    queue: (queue ?? []).filter(({ tracker }) => tracker === "mal").map(({ tracker: _tracker, ...op }) => op),
+    // Removals nobody confirmed are not sent: those shows come back with the next sync.
+    queue: (queue ?? [])
+      .filter(({ held, tracker }) => tracker === "mal" && held === undefined)
+      .map(({ tracker: _tracker, ...op }) => op),
   };
 };
 

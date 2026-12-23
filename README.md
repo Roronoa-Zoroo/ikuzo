@@ -47,7 +47,7 @@ Sign-in uses MyAnimeList's OAuth flow for apps (PKCE). No client secret is invol
 | AniDB (optional) | Episode titles and air dates |
 | [ARM](https://arm.haglund.dev) | Matching the same show across AniList, MyAnimeList and AniDB |
 
-You choose AniList or MyAnimeList for browsing in the side menu. Neither needs an account. Your list lives on the phone (SQLite through TanStack DB). Connect a MyAnimeList account and it owns the list: Ikuzo shows it, and edits go straight to it (queued while offline). Removals wait 10 seconds so they can be undone, large batches of removals wait for your OK, and notes, bookmarks and favourites stay on the phone and in backups.
+You choose AniList or MyAnimeList for browsing in the side menu. Neither needs an account. Your list lives on the phone (SQLite through TanStack DB). Connect a MyAnimeList account and it owns the list: Ikuzo shows it, and edits go straight to it (queued while offline). Removals wait 10 seconds so they can be undone, and notes, bookmarks and favourites stay on the phone and in backups.
 
 ### Enabling AniDB
 

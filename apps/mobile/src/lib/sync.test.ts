@@ -261,17 +261,15 @@ describe("removing shows", () => {
     expect(save).toHaveBeenCalledExactlyOnceWith(1, { progress: 1, score: 0, status: "watching" });
   });
 
-  it("holds many removals at once until they are confirmed", async () => {
+  it("sends many removals without asking again", async () => {
     const { remove } = setAccount();
-    const { edit, sync } = await start();
-    for (const id of [1, 2, 3, 4, 5, 6]) {
+    const { edit, state } = await start();
+    for (const id of [1, 2, 3, 4, 5, 6, 7]) {
       edit({ entry: entry(id), kind: "remove" });
     }
-    await vi.advanceTimersByTimeAsync(60_000);
-    expect(remove).not.toHaveBeenCalled();
-    sync.approveHeldRemovals();
-    await vi.advanceTimersByTimeAsync(1000);
-    expect(remove).toHaveBeenCalledTimes(6);
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(remove).toHaveBeenCalledTimes(7);
+    expect(state().queue).toEqual([]);
   });
 });
 
@@ -448,17 +446,19 @@ const update = async (state: object) => {
 
 describe("updating from a version that could connect AniList", () => {
   it("keeps a MyAnimeList account and its unsent changes", async () => {
-    const { save } = setAccount([remote(1)]);
+    const { remove, save } = setAccount([remote(1)]);
     const { state, sync } = await update({
       lastSyncAt: 5,
       main: "mal",
       profiles: { mal: ME },
-      queue: [savedOp("mal")],
+      queue: [savedOp("mal"), { ...savedOp("mal"), held: "bulk-remove", key: "mal:9", kind: "remove" }],
     });
     expect(state()).toMatchObject({ awaitingChoice: false, lastSyncAt: 5, needsSignIn: false, profile: ME });
     expect(state().queue).toEqual([expect.not.objectContaining({ tracker: "mal" })]);
+    // A removal that was waiting for the user is not sent.
     await sync.pull();
     expect(save).toHaveBeenCalledExactlyOnceWith(1, { progress: 3 });
+    expect(remove).not.toHaveBeenCalled();
   });
 
   it("lets an AniList account go and keeps the phone's list", async () => {
