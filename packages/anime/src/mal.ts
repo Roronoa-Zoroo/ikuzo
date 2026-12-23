@@ -300,8 +300,7 @@ export const createMalProvider = ({ clientId, jikan, anilist }: MalProviderOptio
         params.format !== undefined ||
         params.status !== undefined ||
         params.year !== undefined ||
-        (params.genres?.length ?? 0) > 0 ||
-        params.sort !== undefined;
+        (params.genres?.length ?? 0) > 0;
       // The official API only searches by title (3+ characters); filters need Jikan.
       if (hasFilters || queryText.length < MIN_QUERY_LENGTH) {
         return await jikan.search(params);

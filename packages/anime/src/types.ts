@@ -149,16 +149,11 @@ export interface Paged<T> {
 
 export type BrowseList = "airing" | "popular" | "upcoming" | "top" | "movies";
 
-export type SortOrder = "score" | "popularity" | "title" | "start_date";
-
 export interface SearchParams {
   query?: string;
   format?: MediaFormat;
   status?: AiringStatus;
   genres?: string[];
-  sort?: SortOrder;
-  /** The other way round: lowest score, least popular, oldest or Z first. */
-  reversed?: boolean;
   year?: number;
   season?: Season;
   page?: number;
