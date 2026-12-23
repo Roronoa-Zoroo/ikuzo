@@ -33,6 +33,8 @@ const LANGUAGES: ChipOption<TitleLanguage>[] = [
 ];
 
 const styles = StyleSheet.create({
+  /** Text with a button below it. */
+  above: { marginBottom: spacing.md },
   /** As wide as the card, so the whole line can be tapped. */
   action: {
     alignItems: "center",
@@ -299,7 +301,7 @@ const RemindersSection = () => {
   };
   return (
     <Section title="Reminders">
-      <AppText variant="caption">
+      <AppText style={styles.above} variant="caption">
         Android may deliver episode reminders late. Turn on &quot;Alarms &amp; reminders&quot; for Ikuzo to get them the
         moment an episode airs.
       </AppText>

@@ -37,7 +37,12 @@ open "anime/anilist/21"
 
 echo "Connection"
 adb shell cmd connectivity airplane-mode enable
-sleep 3
+# The connection stays up for a moment longer, sometimes long enough to load a page.
+for _ in $(seq 20); do
+  adb shell dumpsys connectivity | grep -q "Active default network: none" && break
+  sleep 1
+done
+sleep 1
 open "browse/top"
 shows "Could not connect" offline || fail "Without a connection, a page does not say so."
 adb shell cmd connectivity airplane-mode disable
