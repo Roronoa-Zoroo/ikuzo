@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
-"""Usage: android-lists.py <package> <output-dir>
+"""Usage: android-lists.py <package> <output-dir> <apk> <released-apk>
 
 Swipes between Home's lists while they are full of shows, on a screen as large as a phone's, and
 writes how many frames were lost to lists.txt. (android-motion.sh plays every animation, but starts
-without shows: empty lists always move smoothly.) It fails when many frames are lost, or when a tap
-right after a swipe does nothing.
+without shows: empty lists always move smoothly.) Some test machines lose five times as many frames
+as others, so the last release is measured first, on the same machine. It fails when the new version
+loses clearly more, when updating from that release loses the lists, or when a tap right after a
+swipe does nothing.
 """
 
 import json
@@ -14,7 +16,7 @@ import sys
 import time
 import urllib.request
 
-PACKAGE, OUT = sys.argv[1:3]
+PACKAGE, OUT, NEW_APK, RELEASED_APK = sys.argv[1:5]
 STORAGE = f"/data/data/{PACKAGE}/files/SQLite/ExpoSQLiteStorage"
 SIZES = {"watching": 14, "planned": 60, "onHold": 12, "completed": 150, "dropped": 14}
 ROUNDS = 3
@@ -24,9 +26,8 @@ ROW = 1000
 FRAME_MS = 1000 / 60
 # Longer without a frame means that nothing moved.
 STILL_MS = 250
-# The emulator has no graphics chip and loses some frames whatever the app does. Before the lists
-# were made to move smoothly it lost 47 % of them, and 6 % after.
-MOST_LOST = 0.25
+# How much larger a share of the frames may be lost than by the last release.
+MARGIN = 0.1
 
 
 def adb(*args):
@@ -138,57 +139,85 @@ def lost_frames(steps):
     return len(due), sum(max(0, round(gap / FRAME_MS) - 1) for gap in gaps if gap < STILL_MS)
 
 
-def opens_show():
+def on_screen(text):
     shell("uiautomator dump /sdcard/ui.xml > /dev/null 2>&1")
-    return '"OPTIONS"' in adb("exec-out", "cat /sdcard/ui.xml")
+    return f'"{text}"' in adb("exec-out", "cat /sdcard/ui.xml")
 
 
+def install(apk):
+    print(apk, adb("install", "-r", apk).strip(), flush=True)
+
+
+def measure(version):
+    """The share of frames that is lost, for the first swipes after a start and for later ones."""
+    counts = {"first swipes": [], "back and forth": []}
+    for _ in range(ROUNDS):
+        launch(6)
+        first, again = counts.values()
+        first += [lost_frames((1, 1)), lost_frames((1, 1))]
+        time.sleep(2.5)
+        again += [lost_frames(steps) for steps in ((-1, -1), (1, 1), (-1, -1), (-1, -1))]
+    shares = {}
+    for name, runs in counts.items():
+        drawn, lost = map(sum, zip(*runs))
+        shares[name] = lost / (drawn + lost) if drawn > 0 else 1
+        report.append(f"{version:10} {name:16} lost {lost} of {drawn + lost} frames ({shares[name]:.0%})")
+        print(report[-1], flush=True)
+    return shares
+
+
+def see_every_list():
+    """So that its posters are on the phone."""
+    for step in (1, 1, 1, 1, -1, -1, -1, -1):
+        shell(swipe(step))
+        time.sleep(2.5)
+
+
+def screenshot(name):
+    with open(f"{OUT}/{name}.png", "wb") as picture:
+        picture.write(subprocess.run(["adb", "exec-out", "screencap", "-p"], capture_output=True, check=False).stdout)
+
+
+report = []
+failures = []
 adb("root")
 time.sleep(4)
 adb("wait-for-device")
 shell(f"wm size {WIDTH}x{HEIGHT}; wm density 280")
 for scale in ("window_animation_scale", "transition_animation_scale", "animator_duration_scale"):
     shell(f"settings put global {scale} 1")
+
+adb("uninstall", PACKAGE)
+install(RELEASED_APK)
 launch(15)
 fill_lists()
 launch(15)
-# Every list once, so its posters are on the phone.
-for step in (1, 1, 1, 1, -1, -1, -1, -1):
-    shell(swipe(step))
-    time.sleep(3)
-with open(f"{OUT}/lists.png", "wb") as picture:
-    picture.write(subprocess.run(["adb", "exec-out", "screencap", "-p"], capture_output=True, check=False).stdout)
-
-counts = {"first swipes after the start": [], "swipes back and forth": []}
-for _ in range(ROUNDS):
-    launch(6)
-    first, again = counts.values()
-    first += [lost_frames((1, 1)), lost_frames((1, 1))]
-    time.sleep(2.5)
-    again += [lost_frames(steps) for steps in ((-1, -1), (1, 1), (-1, -1), (-1, -1))]
-
-report = []
-failures = []
-for name, runs in counts.items():
-    drawn, lost = map(sum, zip(*runs))
-    share = lost / max(1, drawn + lost)
-    report.append(f"{name:30} lost {lost} of {drawn + lost} frames ({share:.0%})")
-    if drawn == 0 or share > MOST_LOST:
-        failures.append(report[-1])
+see_every_list()
+released = measure("released")
+install(NEW_APK)
+launch(10)
+screenshot("lists")
+if not on_screen(f"WATCHING ({SIZES['watching']})"):
+    failures.append("the lists are gone after the update")
+see_every_list()
+new = measure("new")
+for name, share in new.items():
+    if share > released[name] + MARGIN:
+        failures.append(f"{name} lost {share:.0%} of the frames, the last release {released[name]:.0%}")
 
 opened = 0
 for step in (1, -1, 1, -1):
     # Not quite still, like a finger.
     shell(f"{swipe(step)}; sleep 0.2; input swipe 400 {ROW} 402 {ROW + 2} 60")
     time.sleep(2.5)
-    opened += opens_show()
+    opened += on_screen("OPTIONS")
     shell("input keyevent KEYCODE_BACK")
     time.sleep(1.5)
-report.append(f"{'taps right after a swipe':30} {opened}/4 opened the show")
+report.append(f"taps right after a swipe: {opened}/4 opened the show")
+print(report[-1])
 if opened < 4:
     failures.append(report[-1])
 
-print("\n".join(report))
 with open(f"{OUT}/lists.txt", "w", encoding="utf-8") as file:
     file.write("\n".join(report) + "\n")
 if failures:

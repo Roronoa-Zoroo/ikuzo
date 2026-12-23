@@ -79,20 +79,20 @@ export const PosterTile = ({
   favorite,
   opens,
 }: PosterTileProps) => {
-  const flight = useCardFlight(opens, { image, name: title, nameSize: fontSize.md });
+  const { away, depart, poster, title: titleRef } = useCardFlight(opens, { image, name: title, nameSize: fontSize.md });
   return (
     <Touchable
       accessibilityLabel={title}
       accessibilityRole="button"
       card="tile"
       onPress={() => {
-        flight.depart(onPress);
+        depart(onPress);
       }}
       onTouchStart={onTouchStart}
       style={{ width }}
     >
       <View>
-        <View ref={flight.poster} style={flight.away ? styles.away : null}>
+        <View ref={poster} style={away ? styles.away : null}>
           <Image
             // Kept in memory as well as on disk, so a poster scrolled back into view shows at once.
             cachePolicy="memory-disk"
@@ -104,12 +104,7 @@ export const PosterTile = ({
         </View>
         {favorite === undefined ? null : <FavoriteHeart {...favorite} />}
       </View>
-      <AppText
-        numberOfLines={2}
-        ref={flight.title}
-        style={[styles.title, flight.away ? styles.away : null]}
-        variant="label"
-      >
+      <AppText numberOfLines={2} ref={titleRef} style={[styles.title, away ? styles.away : null]} variant="label">
         {title}
       </AppText>
       {subtitle === undefined ? null : (

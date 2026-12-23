@@ -99,7 +99,12 @@ export const AnimeRow = ({
 }: AnimeRowProps) => {
   const language = useSettings().titleLanguage;
   const name = displayTitle(anime, language);
-  const flight = useCardFlight(animeKey(anime), { image: anime.image, name, nameSize: TITLE_SIZE });
+  const {
+    away,
+    depart,
+    poster,
+    title: titleRef,
+  } = useCardFlight(animeKey(anime), { image: anime.image, name, nameSize: TITLE_SIZE });
   const total = anime.episodes;
   const ratio = progress !== undefined && total !== null && total > 0 ? Math.min(1, progress / total) : 0;
   const dates = formatDateRange(anime.airedFrom, anime.airedTo, anime.status);
@@ -110,7 +115,7 @@ export const AnimeRow = ({
       accessibilityRole="button"
       card="row"
       onPress={() => {
-        flight.depart(onPress);
+        depart(onPress);
       }}
       // Reads the show's saved page from disk while the finger is still down (see loadSavedAnime).
       onTouchStart={() => {
@@ -119,7 +124,7 @@ export const AnimeRow = ({
       style={styles.card}
     >
       <View style={styles.poster}>
-        <View ref={flight.poster} style={[StyleSheet.absoluteFill, flight.away ? styles.away : null]}>
+        <View ref={poster} style={[StyleSheet.absoluteFill, away ? styles.away : null]}>
           <Image
             // Kept in memory as well as on disk, so a poster scrolled back into view shows at once.
             cachePolicy="memory-disk"
@@ -140,11 +145,7 @@ export const AnimeRow = ({
       <View style={styles.body}>
         <View style={styles.titleRow}>
           <View style={styles.titleBlock}>
-            <AppText
-              numberOfLines={titleLines}
-              ref={flight.title}
-              style={[styles.title, flight.away ? styles.away : null]}
-            >
+            <AppText numberOfLines={titleLines} ref={titleRef} style={[styles.title, away ? styles.away : null]}>
               {name}
             </AppText>
             {dates === undefined ? null : (

@@ -15,7 +15,7 @@ case "$PART" in
   screens) bash "$SCRIPTS/android-smoke.sh" "$PACKAGE" "$OUT" ;;
   motion) bash "$SCRIPTS/android-motion.sh" "$PACKAGE" "$OUT" ;;
   system) bash "$SCRIPTS/android-system.sh" "$PACKAGE" "$OUT" ;;
-  lists) python3 "$SCRIPTS/android-lists.py" "$PACKAGE" "$OUT" ;;
+  lists) python3 "$SCRIPTS/android-lists.py" "$PACKAGE" "$OUT" "$APK_DIR"/*.apk release/*.apk ;;
   swipes-*) python3 "$SCRIPTS/android-swipes.py" "$PACKAGE" "$OUT" "${PART#swipes-}" ;;
   *)
     echo "::error::Unknown part: $PART"
