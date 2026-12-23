@@ -24,9 +24,11 @@ const styles = StyleSheet.create({
   button: { alignItems: "center", borderRadius: radius.md, flex: 1, paddingVertical: spacing.md },
   buttons: { flexDirection: "row", gap: spacing.md, marginTop: spacing.md },
   chip: {
+    alignItems: "center",
     borderColor: colors.border,
     borderRadius: radius.pill,
     borderWidth: 1,
+    minWidth: 40,
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
   },
@@ -44,7 +46,7 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.sm,
     textAlign: "center",
   },
-  primary: { backgroundColor: colors.accent },
+  primary: { backgroundColor: colors.primary },
   sheet: {
     backgroundColor: colors.card,
     borderTopLeftRadius: radius.lg,
@@ -60,6 +62,7 @@ const Chip = ({ label, active, onPress }: { label: string; active: boolean; onPr
   <Touchable
     accessibilityRole="radio"
     accessibilityState={{ selected: active }}
+    hitSlop={5}
     onPress={onPress}
     style={[styles.chip, active ? styles.chipActive : null]}
   >
@@ -114,6 +117,7 @@ const Form = ({ anime, onClose }: Omit<UpdateSheetProps, "visible">) => {
       <View style={styles.stepper}>
         <Touchable
           accessibilityLabel="One episode less"
+          hitSlop={5}
           onPress={() => {
             changeProgress(progress - 1);
           }}
@@ -133,6 +137,7 @@ const Form = ({ anime, onClose }: Omit<UpdateSheetProps, "visible">) => {
         <AppText variant="caption">/ {anime.episodes ?? "?"}</AppText>
         <Touchable
           accessibilityLabel="One episode more"
+          hitSlop={5}
           onPress={() => {
             changeProgress(progress + 1);
           }}
@@ -178,7 +183,9 @@ const Form = ({ anime, onClose }: Omit<UpdateSheetProps, "visible">) => {
           }}
           style={[styles.button, styles.primary]}
         >
-          <AppText variant="label">Save</AppText>
+          <AppText color={colors.textStrong} variant="label">
+            Save
+          </AppText>
         </Touchable>
       </View>
     </>

@@ -42,7 +42,7 @@ export const Section = ({ title, actionLabel, onAction, children, flush = false 
           {title}
         </AppText>
         {actionLabel === undefined || onAction === undefined ? null : (
-          <Touchable accessibilityRole="link" hitSlop={8} onPress={onAction}>
+          <Touchable accessibilityRole="link" hitSlop={14} onPress={onAction}>
             <AppText style={styles.action} variant="label">
               {actionLabel}
             </AppText>

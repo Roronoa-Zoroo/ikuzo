@@ -28,10 +28,10 @@ const styles = StyleSheet.create({
   noteHeader: { alignItems: "center", flexDirection: "row", justifyContent: "space-between", marginBottom: spacing.sm },
   save: {
     alignItems: "center",
-    backgroundColor: colors.accent,
+    backgroundColor: colors.primary,
     borderRadius: radius.sm,
     marginTop: spacing.md,
-    paddingVertical: spacing.sm,
+    paddingVertical: spacing.md,
   },
   tab: { gap: spacing.md, paddingVertical: spacing.md },
   text: { flexGrow: 1, minHeight: 80, textAlignVertical: "top" },
@@ -113,7 +113,9 @@ export const NotesTab = ({ anime, entry }: { anime: AnimeDetail; entry: LibraryE
           />
         </View>
         <Touchable accessibilityRole="button" onPress={submit} style={styles.save}>
-          <AppText variant="label">Save note</AppText>
+          <AppText color={colors.textStrong} variant="label">
+            Save note
+          </AppText>
         </Touchable>
       </Section>
 
@@ -126,7 +128,7 @@ export const NotesTab = ({ anime, entry }: { anime: AnimeDetail; entry: LibraryE
             </AppText>
             <Touchable
               accessibilityLabel="Delete note"
-              hitSlop={8}
+              hitSlop={15}
               onPress={() => {
                 deleteNoteWithUndo(note.id);
               }}

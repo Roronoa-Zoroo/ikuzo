@@ -1,6 +1,7 @@
 import type { AniListClient } from "./anilist";
 import { HttpError } from "./errors";
-import { createRateLimiter, fetchWithRetry, readJson } from "./http";
+import { createRateLimiter, fetchWithRetry, readJson, RequestCancelledError } from "./http";
+import type { RequestOptions } from "./http";
 import { completeIds } from "./ids";
 import { malNodeToSummary } from "./mal-account";
 import type { MalNode } from "./mal-account";
@@ -151,6 +152,10 @@ const viaJikan = async <T>(primary: () => Promise<T>, fallback: () => Promise<T>
   try {
     return await primary();
   } catch (error) {
+    if (error instanceof RequestCancelledError) {
+      // Nobody waits for it any more, which says nothing about Jikan.
+      throw error;
+    }
     if (!isAnswer(error)) {
       jikanDownUntil = Date.now() + JIKAN_COOLDOWN_MS;
     }
@@ -178,28 +183,33 @@ export interface MalProviderOptions {
 export const createMalProvider = ({ clientId, jikan, anilist }: MalProviderOptions): AnimeProvider => {
   const limit = createRateLimiter(REQUEST_INTERVAL_MS);
 
-  const get = async <T>(path: string, params: Record<string, string | number>): Promise<T> => {
+  const get = async <T>(
+    path: string,
+    params: Record<string, string | number>,
+    options: RequestOptions = {}
+  ): Promise<T> => {
     const query = new URLSearchParams(Object.entries(params).map(([key, value]) => [key, String(value)]));
     return await limit(async () => {
       const response = await fetchWithRetry(`${API}${path}?${query.toString()}`, {
         headers: { "X-MAL-CLIENT-ID": clientId },
+        signal: options.signal,
       });
       return await readJson<T>(response);
-    });
+    }, options);
   };
 
   const page = async (
     path: string,
     params: Record<string, string | number>,
-    pageNumber: number
+    pageNumber: number,
+    options?: RequestOptions
   ): Promise<Paged<AnimeSummary>> => {
-    const result = await get<MalPage>(path, {
-      ...params,
-      fields: SUMMARY_FIELDS,
-      limit: PAGE_SIZE,
-      nsfw: "false",
-      offset: (pageNumber - 1) * PAGE_SIZE,
-    });
+    const offset = (pageNumber - 1) * PAGE_SIZE;
+    const result = await get<MalPage>(
+      path,
+      { ...params, fields: SUMMARY_FIELDS, limit: PAGE_SIZE, nsfw: "false", offset },
+      options
+    );
     return {
       hasNextPage: result.paging?.next !== undefined,
       items: result.data.map((item) => malNodeToSummary(item.node)).filter((anime) => anime.isAdult !== true),
@@ -207,8 +217,8 @@ export const createMalProvider = ({ clientId, jikan, anilist }: MalProviderOptio
     };
   };
 
-  const detail = async (id: number): Promise<MalDetailNode> =>
-    await get<MalDetailNode>(`/anime/${id}`, { fields: DETAIL_FIELDS });
+  const detail = async (id: number, options?: RequestOptions): Promise<MalDetailNode> =>
+    await get<MalDetailNode>(`/anime/${id}`, { fields: DETAIL_FIELDS }, options);
 
   return {
     async browse(list, pageNumber = 1) {
@@ -219,8 +229,9 @@ export const createMalProvider = ({ clientId, jikan, anilist }: MalProviderOptio
       return await jikan.genres();
     },
 
-    async getAnime(id) {
-      return toDetail(await detail(id));
+    async getAnime(id, options) {
+      // A show page is what someone just opened: ahead of everything else that waits.
+      return toDetail(await detail(id, { priority: "first", ...options }));
     },
 
     async getCharacter(id) {
@@ -229,37 +240,40 @@ export const createMalProvider = ({ clientId, jikan, anilist }: MalProviderOptio
 
     // The cast comes from AniList in one quick request. Jikan reads MyAnimeList's pages, often takes
     // several seconds and sometimes gives up, so it is only asked for shows AniList has no cast for.
-    async getCharacters(id) {
+    async getCharacters(id, options) {
       try {
-        const cast = await anilist.castByMalId(id);
+        const cast = await anilist.castByMalId(id, options);
         if (cast.length > 0) {
           return cast.map((character): CharacterRole => ({ ...character, source: "anilist" }));
         }
-      } catch {
+      } catch (error) {
+        if (error instanceof RequestCancelledError) {
+          throw error;
+        }
         // Not on AniList, or AniList unreachable: Jikan below.
       }
-      return await jikan.getCharacters(id);
+      return await jikan.getCharacters(id, options);
     },
 
     getEpisodes: jikan.getEpisodes,
-    async getRecommendations(id) {
-      const node = await detail(id);
+    async getRecommendations(id, options) {
+      const node = await detail(id, options);
       return (node.recommendations ?? []).map((item) => malNodeToSummary(item.node));
     },
 
-    async getReviews(id, pageNumber = 1) {
+    async getReviews(id, pageNumber = 1, options = {}) {
       return await viaJikan(
-        async () => await jikan.getReviews(id, pageNumber),
-        async () => await anilist.getReviews(await aniListId(id), pageNumber)
+        async () => await jikan.getReviews(id, pageNumber, options),
+        async () => await anilist.getReviews(await aniListId(id), pageNumber, options)
       );
     },
 
-    async getStats(id) {
+    async getStats(id, options) {
       return await viaJikan(
-        async () => await jikan.getStats(id),
+        async () => await jikan.getStats(id, options),
         async (): Promise<AnimeStats> => {
           // The official API has list counts but no score distribution.
-          const node = await detail(id);
+          const node = await detail(id, options);
           const counts = node.statistics?.status ?? {};
           return {
             scores: [],
@@ -294,7 +308,7 @@ export const createMalProvider = ({ clientId, jikan, anilist }: MalProviderOptio
     // AniList has exact air times for the week; its shows carry their MAL ids.
     schedule: anilist.schedule,
 
-    async search(params: SearchParams) {
+    async search(params: SearchParams, options) {
       const queryText = params.query?.trim() ?? "";
       const hasFilters =
         params.format !== undefined ||
@@ -303,9 +317,9 @@ export const createMalProvider = ({ clientId, jikan, anilist }: MalProviderOptio
         (params.genres?.length ?? 0) > 0;
       // The official API only searches by title (3+ characters); filters need Jikan.
       if (hasFilters || queryText.length < MIN_QUERY_LENGTH) {
-        return await jikan.search(params);
+        return await jikan.search(params, options);
       }
-      return await page("/anime", { q: queryText }, params.page ?? 1);
+      return await page("/anime", { q: queryText }, params.page ?? 1, options);
     },
 
     async seasonal(year, season, pageNumber = 1) {

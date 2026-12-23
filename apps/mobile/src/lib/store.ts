@@ -17,18 +17,10 @@ import {
 import { emitLibraryChange } from "./library-events";
 import type { LibraryChange } from "./library-events";
 import { DEFAULT_SETTINGS } from "./library-types";
-import type {
-  FavoriteCharacter,
-  LibraryEntry,
-  Note,
-  SavedAnime,
-  Settings,
-  TitleLanguage,
-  WatchStatus,
-} from "./library-types";
+import type { FavoriteCharacter, LibraryEntry, Note, SavedAnime, Settings, WatchStatus } from "./library-types";
 import { reportWriteError } from "./write-errors";
 
-export { WATCH_STATUS_LABELS, WATCH_STATUSES } from "./library-types";
+export { displayTitle, WATCH_STATUS_LABELS, WATCH_STATUSES } from "./library-types";
 export type {
   FavoriteCharacter,
   HomeSort,
@@ -45,10 +37,6 @@ const ID_RADIX = 36;
 export const animeKey = (anime: Pick<AnimeSummary, "source" | "id">): string => `${anime.source}:${anime.id}`;
 
 export const characterKey = (source: Source, id: number): string => `${source}:${id}`;
-
-/** Title in the user's preferred language. */
-export const displayTitle = (anime: AnimeSummary, language: TitleLanguage): string =>
-  language === "english" ? (anime.titleEnglish ?? anime.title) : anime.title;
 
 type EntryLookup = Pick<AnimeSummary, "source" | "id" | "ids">;
 

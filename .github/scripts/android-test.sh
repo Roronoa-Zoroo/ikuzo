@@ -14,6 +14,7 @@ adb install -r "$(ls "$APK_DIR"/*.apk | head -n 1)"
 case "$PART" in
   screens) bash "$SCRIPTS/android-smoke.sh" "$PACKAGE" "$OUT" ;;
   motion) bash "$SCRIPTS/android-motion.sh" "$PACKAGE" "$OUT" ;;
+  system) bash "$SCRIPTS/android-system.sh" "$PACKAGE" "$OUT" ;;
   swipes-*) python3 "$SCRIPTS/android-swipes.py" "$PACKAGE" "$OUT" "${PART#swipes-}" ;;
   *)
     echo "::error::Unknown part: $PART"

@@ -15,10 +15,10 @@ import { colors, radius, spacing } from "@/lib/theme";
 
 const styles = StyleSheet.create({
   plus: {
-    backgroundColor: colors.accent,
+    backgroundColor: colors.primary,
     borderRadius: radius.sm,
     paddingHorizontal: spacing.md,
-    paddingVertical: spacing.xs,
+    paddingVertical: spacing.sm,
   },
   screen: { backgroundColor: colors.background, flex: 1 },
 });
@@ -58,12 +58,15 @@ const ContinueScreen = () => {
               <Touchable
                 accessibilityLabel={`Watched episode ${item.progress + 1}`}
                 accessibilityRole="button"
+                hitSlop={6}
                 onPress={() => {
                   watchNextEpisode(item.key);
                 }}
                 style={styles.plus}
               >
-                <AppText variant="label">+1</AppText>
+                <AppText color={colors.textStrong} variant="label">
+                  +1
+                </AppText>
               </Touchable>
             }
           />

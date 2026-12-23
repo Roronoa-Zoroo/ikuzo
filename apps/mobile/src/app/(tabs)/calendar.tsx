@@ -1,7 +1,7 @@
 import { estimateNextEpisode, formatCountdown } from "@ikuzo/anime/airing";
 import type { AnimeSummary } from "@ikuzo/anime/types";
 import { useMemo, useState } from "react";
-import { Alert, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 
 import { AnimeRow } from "@/components/anime-row";
 import { Header } from "@/components/header";
@@ -12,12 +12,11 @@ import { useSideMenu } from "@/components/side-menu";
 import { EmptyState, ErrorState, Loading } from "@/components/states";
 import { AppText } from "@/components/text";
 import { Touchable } from "@/components/touchable";
-import { ensureInLibrary } from "@/lib/episodes";
+import { setReminders } from "@/lib/episodes";
 import { formatAirTime } from "@/lib/format";
 import { openAnime } from "@/lib/nav";
-import { ensurePermission } from "@/lib/notifications";
 import { useLibraryAiring, useSchedule } from "@/lib/queries";
-import { animeKey, library, useEntryLookup, useSettings } from "@/lib/store";
+import { animeKey, useEntryLookup, useSettings } from "@/lib/store";
 import type { LibraryEntry } from "@/lib/store";
 import { colors, spacing } from "@/lib/theme";
 import { useNow } from "@/lib/use-now";
@@ -42,25 +41,14 @@ const styles = StyleSheet.create({
 const BellButton = ({ anime, entry }: { anime: AnimeSummary; entry: LibraryEntry | undefined }) => {
   const active = entry?.notify === true;
 
-  const toggle = async () => {
-    if (!active && !(await ensurePermission())) {
-      Alert.alert(
-        "Notifications are off",
-        "Allow notifications for Ikuzo in your system settings to get episode alerts."
-      );
-      return;
-    }
-    library.update(ensureInLibrary(anime), { notify: !active });
-  };
-
   return (
     <Touchable
       accessibilityLabel={active ? "Stop episode notifications" : "Notify me about new episodes"}
       accessibilityRole="switch"
       accessibilityState={{ checked: active }}
-      hitSlop={10}
+      hitSlop={12}
       onPress={() => {
-        void toggle();
+        void setReminders(anime, !active);
       }}
     >
       <MaterialIcon

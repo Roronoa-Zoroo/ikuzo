@@ -19,6 +19,7 @@ import { createBackup, parseBackup, previewRestore, restoreBackup, undoableResto
 import type { ParsedBackup, RestoreMode, RestorePreview } from "@/lib/backup";
 import { pickBackupFile, shareBackupFile } from "@/lib/backup-file";
 import { openLink } from "@/lib/links";
+import { allowOnTimeReminders, canRemindOnTime } from "@/lib/notifications";
 import { anidb } from "@/lib/sources";
 import { library, useSettings } from "@/lib/store";
 import type { TitleLanguage } from "@/lib/store";
@@ -273,6 +274,37 @@ const BackupSection = () => {
   );
 };
 
+/** Only there while Android may deliver reminders late. */
+const RemindersSection = () => {
+  const [late, setLate] = useState(false);
+  useEffect(() => {
+    const check = async () => {
+      setLate(!(await canRemindOnTime()));
+    };
+    void check();
+  }, []);
+  if (!late) {
+    return null;
+  }
+  const allow = async () => {
+    setLate(!(await allowOnTimeReminders()));
+  };
+  return (
+    <Section title="Reminders">
+      <AppText variant="caption">
+        Android may deliver episode reminders late. Turn on &quot;Alarms &amp; reminders&quot; for Ikuzo to get them the
+        moment an episode airs.
+      </AppText>
+      <Button
+        label="Get reminders on time"
+        onPress={() => {
+          void allow();
+        }}
+      />
+    </Section>
+  );
+};
+
 const SettingsScreen = () => {
   const settings = useSettings();
   const { setSettings } = library;
@@ -341,6 +373,8 @@ const SettingsScreen = () => {
             </Row>
           </View>
         </Section>
+
+        <RemindersSection />
 
         <BackupSection />
 

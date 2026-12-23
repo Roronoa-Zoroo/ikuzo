@@ -15,6 +15,7 @@ import type {
 import {
   hashKey,
   keepPreviousData,
+  onlineManager,
   QueryClient,
   queryOptions,
   useInfiniteQuery,
@@ -25,6 +26,7 @@ import { useMemo } from "react";
 
 import { kv } from "./kv";
 import { previewOf } from "./nav";
+import { pages } from "./pages";
 import { anidb, anilist, getProvider } from "./sources";
 import { getEntry, useEntries } from "./store";
 import type { LibraryEntry } from "./store";
@@ -47,8 +49,12 @@ const HTTP_TOO_MANY_REQUESTS = 429;
 /** The HTTP layer already retries 429 / 5xx; one more try here covers flaky networks. */
 const MAX_QUERY_RETRIES = 1;
 
-/** Requests the server refused (404, 400…) cannot succeed by asking again. */
 const shouldRetry = (failureCount: number, error: unknown): boolean => {
+  // Without a connection, say so at once: what failed loads by itself when the connection is back.
+  if (!onlineManager.isOnline()) {
+    return false;
+  }
+  // Requests the server refused (404, 400…) cannot succeed by asking again.
   if (
     error instanceof HttpError &&
     error.status >= HTTP_CLIENT_ERROR &&
@@ -64,6 +70,8 @@ const nextPage = (last: Paged<unknown>): number | undefined => (last.hasNextPage
 
 export const queryClient = new QueryClient({
   defaultOptions: {
+    // Without a connection an action fails with a message, instead of waiting for one.
+    mutations: { networkMode: "always" },
     queries: {
       gcTime: 6 * HOUR_MS,
       // Saved data is shown straight away, even offline; a refresh only runs when there is a network.
@@ -97,16 +105,17 @@ const savedShow = (data: unknown): Partial<AnimeDetail> | undefined =>
 
 /**
  * Show and character pages are kept on the phone with no expiry, like anYme kept them in its
- * database. Each page is its own row in storage, read when the page is opened and written when a
- * fresh copy arrives, so saving never re-writes everything (which would stutter the app). A saved
- * copy is shown straight away; it is refreshed when it is due and there is a network.
+ * database; only when they take up too much room do the oldest go (lib/pages.ts). Each page is its
+ * own row in storage, read when the page is opened and written when a fresh copy arrives, so saving
+ * never re-writes everything (which would stutter the app). A saved copy is shown straight away; it
+ * is refreshed when it is due and there is a network.
  */
 const offlinePages = experimental_createQueryPersister({
   // Bump when the shape of saved data changes, so old copies are thrown away.
   buster: "1",
   maxAge: Number.POSITIVE_INFINITY,
   prefix: "ikuzo-page",
-  storage: kv,
+  storage: pages,
 });
 
 const OFFLINE = { gcTime: HOUR_MS, persister: offlinePages.persisterFn } as const;
@@ -194,13 +203,14 @@ export const saveAnimePages = (shows: readonly AnimeDetail[]): void => {
 
 export const useCharacters = (source: Source, id: number) =>
   useQuery({
-    queryFn: async () => await getProvider(source).getCharacters(id),
+    // The signal drops the request when the page is left before it was sent.
+    queryFn: async ({ signal }) => await getProvider(source).getCharacters(id, { signal }),
     queryKey: ["characters", source, id],
   });
 
 export const useRecommendations = (source: Source, id: number) =>
   useQuery({
-    queryFn: async () => await getProvider(source).getRecommendations(id),
+    queryFn: async ({ signal }) => await getProvider(source).getRecommendations(id, { signal }),
     queryKey: ["recommendations", source, id],
   });
 
@@ -208,12 +218,15 @@ export const useReviews = (source: Source, id: number) =>
   useInfiniteQuery({
     getNextPageParam: nextPage,
     initialPageParam: 1,
-    queryFn: async ({ pageParam }) => await getProvider(source).getReviews(id, pageParam),
+    queryFn: async ({ pageParam, signal }) => await getProvider(source).getReviews(id, pageParam, { signal }),
     queryKey: ["reviews", source, id],
   });
 
 export const useAnimeStats = (source: Source, id: number) =>
-  useQuery({ queryFn: async () => await getProvider(source).getStats(id), queryKey: ["stats", source, id] });
+  useQuery({
+    queryFn: async ({ signal }) => await getProvider(source).getStats(id, { signal }),
+    queryKey: ["stats", source, id],
+  });
 
 export const useThemes = (source: Source, id: number, malId?: number) =>
   useQuery({
@@ -245,7 +258,9 @@ export const useSearch = (source: Source, params: SearchParams, enabled = true) 
     enabled,
     getNextPageParam: nextPage,
     initialPageParam: 1,
-    queryFn: async ({ pageParam }) => await getProvider(source).search({ ...params, page: pageParam }),
+    // The signal drops searches for text that has changed since.
+    queryFn: async ({ pageParam, signal }) =>
+      await getProvider(source).search({ ...params, page: pageParam }, { signal }),
     queryKey: ["search", source, params],
   });
 

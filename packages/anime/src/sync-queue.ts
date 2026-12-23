@@ -24,9 +24,6 @@ export interface SyncOp {
   approved?: boolean;
 }
 
-export const sameTarget = (a: Pick<SyncOp, "key" | "tracker">, b: Pick<SyncOp, "key" | "tracker">): boolean =>
-  a.key === b.key && a.tracker === b.tracker;
-
 /**
  * Folds a new change into the pending one for the same show and service:
  * - save + save sends the union of the fields.
@@ -55,10 +52,19 @@ export const mergeOp = (previous: SyncOp | undefined, next: SyncOp): SyncOp => {
   };
 };
 
-/** Adds `op` to `queue`, merged with any pending op for the same show and service. */
-export const enqueueOp = (queue: readonly SyncOp[], op: SyncOp): SyncOp[] => {
-  const previous = queue.find((item) => sameTarget(item, op));
-  return [...queue.filter((item) => !sameTarget(item, op)), mergeOp(previous, op)];
+const targetId = (op: Pick<SyncOp, "key" | "tracker">): string => `${op.tracker} ${op.key}`;
+
+/** Adds `ops` to `queue`, each merged with any pending op for the same show and service. */
+export const enqueueOps = (queue: readonly SyncOp[], ops: readonly SyncOp[]): SyncOp[] => {
+  const byTarget = new Map(queue.map((op) => [targetId(op), op]));
+  for (const op of ops) {
+    const id = targetId(op);
+    const merged = mergeOp(byTarget.get(id), op);
+    // Removed first, so a changed show moves to the end of the queue.
+    byTarget.delete(id);
+    byTarget.set(id, merged);
+  }
+  return [...byTarget.values()];
 };
 
 /**

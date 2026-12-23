@@ -180,6 +180,7 @@ jobs:
   # Installs the APK on emulators, one for each part of the test, all at the same time:
   # - screens: opens every screen and fails on a crash or JavaScript error.
   # - motion: plays the animations, and measures and records them.
+  # - system: goes offline and back, and checks reminders and what Android backs up.
   # - swipes-*: swipes between tabs the way thumbs do: tilted, short, quick, one after another.
   # What each part wrote and photographed is kept either way, so problems can be read from the run.
   emulator:
@@ -192,6 +193,7 @@ jobs:
         part:
           - screens
           - motion
+          - system
           - swipes-home
           - swipes-list
           - swipes-flicks

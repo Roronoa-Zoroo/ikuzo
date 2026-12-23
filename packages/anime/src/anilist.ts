@@ -1,6 +1,7 @@
 import { AuthError } from "./auth-error";
 import { HttpError } from "./errors";
 import { createRateLimiter, fetchWithRetry, readJson } from "./http";
+import type { RequestOptions } from "./http";
 import type {
   Episode,
   AiringStatus,
@@ -60,30 +61,54 @@ export const SUMMARY_FIELDS = `
   nextAiringEpisode { episode airingAt }
 `;
 
-const DETAIL_QUERY = `
-query ($id: Int) {
-  Media(id: $id, type: ANIME) {
-    ${SUMMARY_FIELDS}
-    siteUrl description(asHtml: false) source favourites
-    studios(isMain: true) { nodes { name } }
-    rankings { rank type allTime }
-    trailer { id site }
-    externalLinks { site url }
-    relations { edges { relationType node { id type title { romaji } coverImage { large } } } }
-  }
-}`;
+const DETAIL_FIELDS = `
+  ${SUMMARY_FIELDS}
+  siteUrl description(asHtml: false) source favourites
+  studios(isMain: true) { nodes { name } }
+  rankings { rank type allTime }
+  trailer { id site }
+  externalLinks { site url }
+  relations { edges { relationType node { id type title { romaji } coverImage { large } } } }
+`;
 
-const PAGE_QUERY = `
-query ($page: Int, $perPage: Int, $search: String, $sort: [MediaSort], $format: MediaFormat, $status: MediaStatus,
-       $genres: [String], $season: MediaSeason, $seasonYear: Int, $idMalIn: [Int], $idIn: [Int]) {
-  Page(page: $page, perPage: $perPage) {
-    pageInfo { hasNextPage currentPage }
-    media(type: ANIME, isAdult: false, search: $search, sort: $sort, format: $format, status: $status,
-          genre_in: $genres, season: $season, seasonYear: $seasonYear, idMal_in: $idMalIn, id_in: $idIn) {
-      ${SUMMARY_FIELDS}
-    }
-  }
-}`;
+const DETAIL_QUERY = `query ($id: Int) { Media(id: $id, type: ANIME) { ${DETAIL_FIELDS} } }`;
+
+const DETAILS_QUERY = `query ($ids: [Int], $perPage: Int) {
+  Page(perPage: $perPage) { media(type: ANIME, id_in: $ids) { ${DETAIL_FIELDS} } } }`;
+
+/** What a list of shows can be narrowed down by: AniList's argument for it, and that argument's type. */
+const LIST_ARGUMENTS = {
+  format: ["format", "MediaFormat"],
+  genres: ["genre_in", "[String]"],
+  idIn: ["id_in", "[Int]"],
+  idMalIn: ["idMal_in", "[Int]"],
+  search: ["search", "String"],
+  season: ["season", "MediaSeason"],
+  seasonYear: ["seasonYear", "Int"],
+  sort: ["sort", "[MediaSort]"],
+  status: ["status", "MediaStatus"],
+} as const;
+
+type ListVariables = Partial<Record<keyof typeof LIST_ARGUMENTS | "page" | "perPage", unknown>>;
+
+const listAlias = (index: number): string => `list${index}`;
+
+/** One request for several lists. Every variable carries the number of its list; unset ones are left out. */
+const listsQuery = (count: number): string => {
+  const indexes = Array.from({ length: count }, (_, index) => index);
+  const variables = indexes.flatMap((index) => [
+    `$page${index}: Int, $perPage${index}: Int`,
+    ...Object.entries(LIST_ARGUMENTS).map(([name, [, type]]) => `$${name}${index}: ${type}`),
+  ]);
+  const lists = indexes.map((index) => {
+    const filters = Object.entries(LIST_ARGUMENTS).map(([name, [argument]]) => `${argument}: $${name}${index}`);
+    return `${listAlias(index)}: Page(page: $page${index}, perPage: $perPage${index}) {
+      pageInfo { hasNextPage currentPage }
+      media(type: ANIME, isAdult: false, ${filters.join(", ")}) { ...summary }
+    }`;
+  });
+  return `query (${variables.join(", ")}) { ${lists.join(" ")} } fragment summary on Media { ${SUMMARY_FIELDS} }`;
+};
 
 interface FuzzyDate {
   year?: number | null;
@@ -131,7 +156,8 @@ interface AniListDetail extends AniListMedia {
 }
 
 interface AniListPage {
-  Page: { pageInfo: { hasNextPage: boolean; currentPage: number }; media: AniListMedia[] };
+  pageInfo: { hasNextPage: boolean; currentPage: number };
+  media: AniListMedia[];
 }
 
 // ── Mapping helpers ───────────────────────────────────────────────────────
@@ -358,7 +384,8 @@ const limit = createRateLimiter(REQUEST_INTERVAL_MS);
 export const aniListRequest = async <T>(
   document: string,
   variables: Record<string, unknown>,
-  token?: string
+  token?: string,
+  options?: RequestOptions
 ): Promise<T> =>
   await limit(async () => {
     const headers: Record<string, string> = { Accept: "application/json", "Content-Type": "application/json" };
@@ -371,6 +398,7 @@ export const aniListRequest = async <T>(
         body: JSON.stringify({ query: document, variables }),
         headers,
         method: "POST",
+        signal: options?.signal,
       });
     } catch (error) {
       // AniList answers 400 "Invalid token" (not 401) for expired or revoked tokens.
@@ -384,6 +412,60 @@ export const aniListRequest = async <T>(
       throw new Error(body.errors?.[0]?.message ?? "AniList request failed");
     }
     return body.data;
+  }, options);
+
+/** Most lists in one request: Discover's rows, well within what AniList accepts. */
+const LISTS_PER_REQUEST = 6;
+
+interface ListRequest {
+  variables: ListVariables;
+  resolve: (page: Promise<AniListPage>) => void;
+}
+
+/** Lists asked for just now, which leave together. */
+let gathered: ListRequest[] = [];
+
+const sendGathered = (): void => {
+  const batch = gathered;
+  gathered = [];
+  const variables: Record<string, unknown> = {};
+  for (const [index, request] of batch.entries()) {
+    for (const [name, value] of Object.entries(request.variables)) {
+      variables[`${name}${index}`] = value;
+    }
+  }
+  const answer = aniListRequest<Record<string, AniListPage | undefined>>(listsQuery(batch.length), variables);
+  for (const [index, request] of batch.entries()) {
+    const read = async (): Promise<AniListPage> => {
+      const lists = await answer;
+      const page = lists[listAlias(index)];
+      if (page === undefined) {
+        throw new Error("AniList left out a list");
+      }
+      return page;
+    };
+    request.resolve(read());
+  }
+};
+
+/**
+ * A list, in one request with every other list asked for at the same moment: Discover's six rows
+ * arrive together, and take one of the 30 requests AniList allows a minute.
+ */
+const gatherList = async (variables: ListVariables): Promise<AniListPage> =>
+  // oxlint-disable-next-line promise/avoid-new
+  await new Promise<AniListPage>((resolve) => {
+    gathered.push({ resolve, variables });
+    if (gathered.length === LISTS_PER_REQUEST) {
+      sendGathered();
+    } else if (gathered.length === 1) {
+      const first = gathered;
+      setTimeout(() => {
+        if (gathered === first) {
+          sendGathered();
+        }
+      }, 0);
+    }
   });
 
 /** AniList's airing schedule holds at most 50 episodes a page; 10 pages is plenty. */
@@ -430,310 +512,332 @@ export type AniListClient = AnimeProvider & {
   /** Batch lookup by MyAnimeList id — used to get exact next-episode times for any show. */
   byMalIds: (malIds: number[]) => Promise<AnimeSummary[]>;
   /** A MyAnimeList show's cast from AniList, found by its MyAnimeList id in the same request. */
-  castByMalId: (malId: number) => Promise<CharacterRole[]>;
+  castByMalId: (malId: number, options?: RequestOptions) => Promise<CharacterRole[]>;
   /** Batch lookup by AniList id, for shows that have no MyAnimeList id. */
   byIds: (ids: number[]) => Promise<AnimeSummary[]>;
+  /** The full pages of several shows in one request (at most 50). */
+  getAnimeBatch: (ids: number[], options?: RequestOptions) => Promise<AnimeDetail[]>;
 };
 
 /** Most ids per batch request (AniList pages hold up to 50 items). */
 const BATCH_SIZE = PER_PAGE * 2;
 
-export const createAniListProvider = (): AniListClient => {
-  const query = aniListRequest;
+const query = async <T>(document: string, variables: Record<string, unknown>, options?: RequestOptions): Promise<T> =>
+  await aniListRequest<T>(document, variables, undefined, options);
 
-  /** Looks shows up in batches by `variable` (idMalIn or idIn), one request at a time. */
-  const batched = async (variable: "idMalIn" | "idIn", ids: number[]): Promise<AnimeSummary[]> => {
-    const results: AnimeSummary[] = [];
-    for (let start = 0; start < ids.length; start += BATCH_SIZE) {
-      const chunk = ids.slice(start, start + BATCH_SIZE);
-      // Chunks are sent one by one to respect the rate limit.
-      const variables = new Map<string, unknown>([
-        ["page", 1],
-        ["perPage", chunk.length],
-        [variable, chunk],
-      ]);
-      // oxlint-disable-next-line no-await-in-loop
-      const data = await query<AniListPage>(PAGE_QUERY, Object.fromEntries(variables));
-      results.push(...data.Page.media.map(toSummary));
-    }
-    return results;
-  };
+const toPaged = (data: AniListPage): Paged<AnimeSummary> => ({
+  hasNextPage: data.pageInfo.hasNextPage,
+  items: data.media.map(toSummary),
+  page: data.pageInfo.currentPage,
+});
 
-  const page = async (variables: Record<string, unknown>): Promise<Paged<AnimeSummary>> => {
-    const data = await query<AniListPage>(PAGE_QUERY, { perPage: PER_PAGE, ...variables });
-    return {
-      hasNextPage: data.Page.pageInfo.hasNextPage,
-      items: data.Page.media.map(toSummary),
-      page: data.Page.pageInfo.currentPage,
+const single = async (variables: ListVariables, options?: RequestOptions): Promise<AniListPage> => {
+  const numbered = Object.fromEntries(Object.entries(variables).map(([name, value]) => [`${name}0`, value]));
+  const data = await query<{ list0: AniListPage }>(listsQuery(1), numbered, options);
+  return data.list0;
+};
+
+/** Looks shows up in batches by `variable` (idMalIn or idIn), one request at a time. */
+const batched = async (variable: "idMalIn" | "idIn", ids: number[]): Promise<AnimeSummary[]> => {
+  const results: AnimeSummary[] = [];
+  for (let start = 0; start < ids.length; start += BATCH_SIZE) {
+    const chunk = ids.slice(start, start + BATCH_SIZE);
+    // Chunks are sent one by one to respect the rate limit.
+    // oxlint-disable-next-line no-await-in-loop
+    const data = await single({ page: 1, perPage: chunk.length, [variable]: chunk });
+    results.push(...data.media.map(toSummary));
+  }
+  return results;
+};
+
+export const createAniListProvider = (): AniListClient => ({
+  async browse(list: BrowseList, pageNumber = 1) {
+    const variables: Record<BrowseList, ListVariables> = {
+      airing: { sort: ["POPULARITY_DESC"], status: "RELEASING" },
+      movies: { format: "MOVIE", sort: ["SCORE_DESC"] },
+      popular: { sort: ["POPULARITY_DESC"] },
+      top: { sort: ["SCORE_DESC"] },
+      upcoming: { sort: ["POPULARITY_DESC"], status: "NOT_YET_RELEASED" },
     };
-  };
+    return toPaged(await gatherList({ ...variables[list], page: pageNumber, perPage: PER_PAGE }));
+  },
 
-  return {
-    async browse(list: BrowseList, pageNumber = 1) {
-      const variables: Record<BrowseList, Record<string, unknown>> = {
-        airing: { sort: ["POPULARITY_DESC"], status: "RELEASING" },
-        movies: { format: "MOVIE", sort: ["SCORE_DESC"] },
-        popular: { sort: ["POPULARITY_DESC"] },
-        top: { sort: ["SCORE_DESC"] },
-        upcoming: { sort: ["POPULARITY_DESC"], status: "NOT_YET_RELEASED" },
-      };
-      return await page({ ...variables[list], page: pageNumber });
-    },
+  async byIds(ids) {
+    return await batched("idIn", ids);
+  },
 
-    async byIds(ids) {
-      return await batched("idIn", ids);
-    },
+  async byMalIds(malIds) {
+    return await batched("idMalIn", malIds);
+  },
 
-    async byMalIds(malIds) {
-      return await batched("idMalIn", malIds);
-    },
+  async genres() {
+    const data = await query<{ GenreCollection: string[] }>("{ GenreCollection }", {});
+    return data.GenreCollection.filter((genre) => genre !== "Hentai");
+  },
 
-    async genres() {
-      const data = await query<{ GenreCollection: string[] }>("{ GenreCollection }", {});
-      return data.GenreCollection.filter((genre) => genre !== "Hentai");
-    },
+  async getAnime(id, options) {
+    // A show page is what someone just opened: ahead of everything else that waits.
+    const data = await query<{ Media: AniListDetail }>(DETAIL_QUERY, { id }, { priority: "first", ...options });
+    return toDetail(data.Media);
+  },
 
-    async getAnime(id) {
-      const data = await query<{ Media: AniListDetail }>(DETAIL_QUERY, { id });
-      return toDetail(data.Media);
-    },
+  async getAnimeBatch(ids, options) {
+    if (ids.length === 0) {
+      return [];
+    }
+    const data = await query<{ Page: { media: AniListDetail[] } }>(
+      DETAILS_QUERY,
+      { ids, perPage: ids.length },
+      options
+    );
+    return data.Page.media.map(toDetail);
+  },
 
-    async getCharacter(id) {
-      const data = await query<{
-        Character: {
-          id: number;
-          siteUrl: string;
-          name: { full: string; native?: string; alternative?: string[] };
-          image?: { large?: string };
-          description?: string;
-          favourites?: number;
-          media: {
-            edges: {
-              characterRole: string;
-              node: { id: number; title: { romaji: string }; coverImage?: { large?: string } };
-              voiceActors: AniListVoiceActor[];
-            }[];
-          };
+  async getCharacter(id) {
+    const data = await query<{
+      Character: {
+        id: number;
+        siteUrl: string;
+        name: { full: string; native?: string; alternative?: string[] };
+        image?: { large?: string };
+        description?: string;
+        favourites?: number;
+        media: {
+          edges: {
+            characterRole: string;
+            node: { id: number; title: { romaji: string }; coverImage?: { large?: string } };
+            voiceActors: AniListVoiceActor[];
+          }[];
         };
-      }>(
-        `query ($id: Int) { Character(id: $id) {
+      };
+    }>(
+      `query ($id: Int) { Character(id: $id) {
           id siteUrl name { full native alternative } image { large } description(asHtml: false) favourites
           media(sort: POPULARITY_DESC, type: ANIME) { edges { characterRole
             node { id title { romaji } coverImage { large } }
             voiceActors { id name { full } image { large } languageV2 } } }
         } }`,
-        { id }
-      );
-      const character = data.Character;
-      const voiceActors = new Map<number, Person>();
-      for (const edge of character.media.edges) {
-        for (const va of edge.voiceActors) {
-          voiceActors.set(va.id, toPerson(va));
-        }
+      { id }
+    );
+    const character = data.Character;
+    const voiceActors = new Map<number, Person>();
+    for (const edge of character.media.edges) {
+      for (const va of edge.voiceActors) {
+        voiceActors.set(va.id, toPerson(va));
       }
-      return {
-        about: markdownToText(character.description),
-        appearances: character.media.edges.map((edge) => ({
-          anime: { id: edge.node.id, image: edge.node.coverImage?.large, title: edge.node.title.romaji },
-          role: titleCase(edge.characterRole),
-        })),
-        favorites: character.favourites,
-        id: character.id,
-        image: character.image?.large,
-        name: character.name.full,
-        nameNative: character.name.native,
-        nicknames: character.name.alternative?.filter(Boolean) ?? [],
-        source: "anilist",
-        url: character.siteUrl,
-        voiceActors: [...voiceActors.values()],
-      };
-    },
+    }
+    return {
+      about: markdownToText(character.description),
+      appearances: character.media.edges.map((edge) => ({
+        anime: { id: edge.node.id, image: edge.node.coverImage?.large, title: edge.node.title.romaji },
+        role: titleCase(edge.characterRole),
+      })),
+      favorites: character.favourites,
+      id: character.id,
+      image: character.image?.large,
+      name: character.name.full,
+      nameNative: character.name.native,
+      nicknames: character.name.alternative?.filter(Boolean) ?? [],
+      source: "anilist",
+      url: character.siteUrl,
+      voiceActors: [...voiceActors.values()],
+    };
+  },
 
-    async castByMalId(malId) {
-      const data = await query<{ Media: AniListCast }>(
-        `query ($idMal: Int) { Media(idMal: $idMal, type: ANIME) { ${CAST_FIELDS} } }`,
-        { idMal: malId }
-      );
-      return toCast(data.Media);
-    },
+  async castByMalId(malId, options) {
+    const data = await query<{ Media: AniListCast }>(
+      `query ($idMal: Int) { Media(idMal: $idMal, type: ANIME) { ${CAST_FIELDS} } }`,
+      { idMal: malId },
+      options
+    );
+    return toCast(data.Media);
+  },
 
-    async getCharacters(id) {
-      const data = await query<{ Media: AniListCast }>(`query ($id: Int) { Media(id: $id) { ${CAST_FIELDS} } }`, {
-        id,
-      });
-      return toCast(data.Media);
-    },
+  async getCharacters(id, options) {
+    const data = await query<{ Media: AniListCast }>(
+      `query ($id: Int) { Media(id: $id) { ${CAST_FIELDS} } }`,
+      { id },
+      options
+    );
+    return toCast(data.Media);
+  },
 
-    async getEpisodes(id) {
-      const schedule: { episode: number; airingAt: number }[] = [];
-      let streaming: { title?: string | null }[] = [];
-      for (let schedulePage = 1; schedulePage <= SCHEDULE_PAGE_LIMIT; schedulePage += 1) {
-        // oxlint-disable-next-line no-await-in-loop
-        const data = await query<EpisodePage>(
-          `query ($id: Int, $page: Int) { Media(id: $id) { streamingEpisodes { title }
+  async getEpisodes(id) {
+    const schedule: { episode: number; airingAt: number }[] = [];
+    let streaming: { title?: string | null }[] = [];
+    for (let schedulePage = 1; schedulePage <= SCHEDULE_PAGE_LIMIT; schedulePage += 1) {
+      // oxlint-disable-next-line no-await-in-loop
+      const data = await query<EpisodePage>(
+        `query ($id: Int, $page: Int) { Media(id: $id) { streamingEpisodes { title }
             airingSchedule(page: $page, perPage: 50) { pageInfo { hasNextPage } nodes { episode airingAt } } } }`,
-          { id, page: schedulePage }
-        );
-        if (data.Media === null) {
-          break;
-        }
-        streaming = data.Media.streamingEpisodes ?? streaming;
-        schedule.push(...data.Media.airingSchedule.nodes);
-        if (!data.Media.airingSchedule.pageInfo.hasNextPage) {
-          break;
-        }
-      }
-      // The schedule includes episodes still to come, so their air dates show too.
-      return mergeAniListEpisodes(schedule, streaming);
-    },
-
-    async getRecommendations(id) {
-      const data = await query<{
-        Media: { recommendations: { nodes: { mediaRecommendation: AniListMedia | null }[] } };
-      }>(
-        `query ($id: Int) { Media(id: $id) { recommendations(sort: RATING_DESC, perPage: 25) { nodes {
-          mediaRecommendation { ${SUMMARY_FIELDS} } } } } }`,
-        { id }
+        { id, page: schedulePage }
       );
-      return data.Media.recommendations.nodes
-        .map((node) => node.mediaRecommendation)
-        .filter((media): media is AniListMedia => media !== null && media.isAdult !== true)
-        .map(toSummary);
-    },
+      if (data.Media === null) {
+        break;
+      }
+      streaming = data.Media.streamingEpisodes ?? streaming;
+      schedule.push(...data.Media.airingSchedule.nodes);
+      if (!data.Media.airingSchedule.pageInfo.hasNextPage) {
+        break;
+      }
+    }
+    // The schedule includes episodes still to come, so their air dates show too.
+    return mergeAniListEpisodes(schedule, streaming);
+  },
 
-    async getReviews(id, pageNumber = 1) {
-      const data = await query<{
-        Media: {
-          reviews: {
-            pageInfo: { hasNextPage: boolean };
-            nodes: {
-              id: number;
-              siteUrl: string;
-              summary?: string;
-              body: string;
-              score?: number;
-              createdAt: number;
-              user: { name: string; avatar?: { large?: string } };
-            }[];
-          };
+  async getRecommendations(id, options) {
+    const data = await query<{
+      Media: { recommendations: { nodes: { mediaRecommendation: AniListMedia | null }[] } };
+    }>(
+      `query ($id: Int) { Media(id: $id) { recommendations(sort: RATING_DESC, perPage: 25) { nodes {
+          mediaRecommendation { ${SUMMARY_FIELDS} } } } } }`,
+      { id },
+      options
+    );
+    return data.Media.recommendations.nodes
+      .map((node) => node.mediaRecommendation)
+      .filter((media): media is AniListMedia => media !== null && media.isAdult !== true)
+      .map(toSummary);
+  },
+
+  async getReviews(id, pageNumber = 1, options = {}) {
+    const data = await query<{
+      Media: {
+        reviews: {
+          pageInfo: { hasNextPage: boolean };
+          nodes: {
+            id: number;
+            siteUrl: string;
+            summary?: string;
+            body: string;
+            score?: number;
+            createdAt: number;
+            user: { name: string; avatar?: { large?: string } };
+          }[];
         };
-      }>(
-        `query ($id: Int, $page: Int) { Media(id: $id) { reviews(page: $page, perPage: 10, sort: RATING_DESC) {
+      };
+    }>(
+      `query ($id: Int, $page: Int) { Media(id: $id) { reviews(page: $page, perPage: 10, sort: RATING_DESC) {
           pageInfo { hasNextPage }
           nodes { id siteUrl summary body(asHtml: false) score createdAt user { name avatar { large } } } } } }`,
-        { id, page: pageNumber }
-      );
-      return {
-        hasNextPage: data.Media.reviews.pageInfo.hasNextPage,
-        items: data.Media.reviews.nodes.map((review) => ({
-          author: review.user.name,
-          avatar: review.user.avatar?.large,
-          body: markdownToText(review.body) ?? review.summary ?? "",
-          date: new Date(review.createdAt * MS_PER_SECOND).toISOString().slice(0, "YYYY-MM-DD".length),
-          id: review.id,
-          score: review.score === undefined ? undefined : review.score / SCORE_SCALE,
-          spoiler: false,
-          url: review.siteUrl,
-        })),
-        page: pageNumber,
-      };
-    },
+      { id, page: pageNumber },
+      options
+    );
+    return {
+      hasNextPage: data.Media.reviews.pageInfo.hasNextPage,
+      items: data.Media.reviews.nodes.map((review) => ({
+        author: review.user.name,
+        avatar: review.user.avatar?.large,
+        body: markdownToText(review.body) ?? review.summary ?? "",
+        date: new Date(review.createdAt * MS_PER_SECOND).toISOString().slice(0, "YYYY-MM-DD".length),
+        id: review.id,
+        score: review.score === undefined ? undefined : review.score / SCORE_SCALE,
+        spoiler: false,
+        url: review.siteUrl,
+      })),
+      page: pageNumber,
+    };
+  },
 
-    async getStats(id) {
+  async getStats(id, options) {
+    const data = await query<{
+      Media: {
+        stats: {
+          statusDistribution: { status: string; amount: number }[];
+          scoreDistribution: { score: number; amount: number }[];
+        };
+      };
+    }>(
+      `query ($id: Int) { Media(id: $id) { stats {
+          statusDistribution { status amount } scoreDistribution { score amount } } } }`,
+      { id },
+      options
+    );
+    return {
+      // AniList scores are 10–100 in steps of 10; normalise to 1–10.
+      scores: data.Media.stats.scoreDistribution.map((entry) => ({
+        score: entry.score / SCORE_SCALE,
+        votes: entry.amount,
+      })),
+      statuses: data.Media.stats.statusDistribution.map((entry) => ({
+        count: entry.amount,
+        label: titleCase(entry.status === "CURRENT" ? "WATCHING" : entry.status),
+      })),
+    };
+  },
+
+  async random() {
+    const randomPage = 1 + Math.floor(Math.random() * RANDOM_POOL_PAGES);
+    const result = toPaged(await single({ page: randomPage, perPage: 1, sort: ["POPULARITY_DESC"] }));
+    const [first] = result.items;
+    if (!first) {
+      throw new Error("Could not find a random anime, please try again");
+    }
+    return first;
+  },
+
+  async schedule(day) {
+    // Next occurrence of `day` in the user's local time.
+    const start = new Date();
+    start.setHours(0, 0, 0, 0);
+    start.setDate(start.getDate() + ((day - start.getDay() + DAYS_PER_WEEK) % DAYS_PER_WEEK));
+    const from = Math.floor(start.getTime() / MS_PER_SECOND);
+    const items = new Map<number, AnimeSummary>();
+    for (let pageNumber = 1; ; pageNumber += 1) {
+      // oxlint-disable-next-line no-await-in-loop
       const data = await query<{
-        Media: {
-          stats: {
-            statusDistribution: { status: string; amount: number }[];
-            scoreDistribution: { score: number; amount: number }[];
-          };
+        Page: {
+          pageInfo: { hasNextPage: boolean };
+          airingSchedules: { episode: number; airingAt: number; media: AniListMedia }[];
         };
       }>(
-        `query ($id: Int) { Media(id: $id) { stats {
-          statusDistribution { status amount } scoreDistribution { score amount } } } }`,
-        { id }
-      );
-      return {
-        // AniList scores are 10–100 in steps of 10; normalise to 1–10.
-        scores: data.Media.stats.scoreDistribution.map((entry) => ({
-          score: entry.score / SCORE_SCALE,
-          votes: entry.amount,
-        })),
-        statuses: data.Media.stats.statusDistribution.map((entry) => ({
-          count: entry.amount,
-          label: titleCase(entry.status === "CURRENT" ? "WATCHING" : entry.status),
-        })),
-      };
-    },
-
-    async random() {
-      const randomPage = 1 + Math.floor(Math.random() * RANDOM_POOL_PAGES);
-      const result = await page({ page: randomPage, perPage: 1, sort: ["POPULARITY_DESC"] });
-      const [first] = result.items;
-      if (!first) {
-        throw new Error("Could not find a random anime, please try again");
-      }
-      return first;
-    },
-
-    async schedule(day) {
-      // Next occurrence of `day` in the user's local time.
-      const start = new Date();
-      start.setHours(0, 0, 0, 0);
-      start.setDate(start.getDate() + ((day - start.getDay() + DAYS_PER_WEEK) % DAYS_PER_WEEK));
-      const from = Math.floor(start.getTime() / MS_PER_SECOND);
-      const items = new Map<number, AnimeSummary>();
-      for (let pageNumber = 1; ; pageNumber += 1) {
-        // oxlint-disable-next-line no-await-in-loop
-        const data = await query<{
-          Page: {
-            pageInfo: { hasNextPage: boolean };
-            airingSchedules: { episode: number; airingAt: number; media: AniListMedia }[];
-          };
-        }>(
-          `query ($page: Int, $from: Int, $to: Int) { Page(page: $page, perPage: 50) { pageInfo { hasNextPage }
+        `query ($page: Int, $from: Int, $to: Int) { Page(page: $page, perPage: 50) { pageInfo { hasNextPage }
             airingSchedules(airingAt_greater: $from, airingAt_lesser: $to, sort: TIME) {
               episode airingAt media { ${SUMMARY_FIELDS} } } } }`,
-          // airingAt_greater leaves out the time itself: one second earlier keeps shows airing at midnight.
-          { from: from - 1, page: pageNumber, to: from + SECONDS_PER_DAY }
-        );
-        for (const entry of data.Page.airingSchedules) {
-          if (entry.media.isAdult !== true) {
-            items.set(entry.media.id, {
-              ...toSummary(entry.media),
-              nextEpisode: { airingAt: entry.airingAt * MS_PER_SECOND, episode: entry.episode },
-            });
-          }
-        }
-        if (!data.Page.pageInfo.hasNextPage) {
-          break;
+        // airingAt_greater leaves out the time itself: one second earlier keeps shows airing at midnight.
+        { from: from - 1, page: pageNumber, to: from + SECONDS_PER_DAY }
+      );
+      for (const entry of data.Page.airingSchedules) {
+        if (entry.media.isAdult !== true) {
+          items.set(entry.media.id, {
+            ...toSummary(entry.media),
+            nextEpisode: { airingAt: entry.airingAt * MS_PER_SECOND, episode: entry.episode },
+          });
         }
       }
-      return [...items.values()];
-    },
+      if (!data.Page.pageInfo.hasNextPage) {
+        break;
+      }
+    }
+    return [...items.values()];
+  },
 
-    async search(params) {
-      const hasQuery = (params.query ?? "") !== "";
-      return await page({
-        format: params.format === undefined ? undefined : FORMATS_REVERSE[params.format],
-        genres: (params.genres?.length ?? 0) > 0 ? params.genres : undefined,
-        page: params.page ?? 1,
-        search: hasQuery ? params.query : undefined,
-        season: params.season?.toUpperCase(),
-        seasonYear: params.year,
-        sort: [hasQuery ? "POPULARITY_DESC" : "SCORE_DESC"],
-        status: params.status === undefined ? undefined : STATUSES_REVERSE[params.status],
-      });
-    },
+  async search(params, options) {
+    const hasQuery = (params.query ?? "") !== "";
+    const variables: ListVariables = {
+      format: params.format === undefined ? undefined : FORMATS_REVERSE[params.format],
+      genres: (params.genres?.length ?? 0) > 0 ? params.genres : undefined,
+      page: params.page ?? 1,
+      perPage: PER_PAGE,
+      search: hasQuery ? params.query : undefined,
+      season: params.season?.toUpperCase(),
+      seasonYear: params.year,
+      sort: [hasQuery ? "POPULARITY_DESC" : "SCORE_DESC"],
+      status: params.status === undefined ? undefined : STATUSES_REVERSE[params.status],
+    };
+    return toPaged(await single(variables, options));
+  },
 
-    async seasonal(year, season, pageNumber = 1) {
-      return await page({
-        page: pageNumber,
-        season: season.toUpperCase(),
-        seasonYear: year,
-        sort: ["POPULARITY_DESC"],
-      });
-    },
+  async seasonal(year, season, pageNumber = 1) {
+    const data = await gatherList({
+      page: pageNumber,
+      perPage: PER_PAGE,
+      season: season.toUpperCase(),
+      seasonYear: year,
+      sort: ["POPULARITY_DESC"],
+    });
+    return toPaged(data);
+  },
 
-    source: "anilist",
-  };
-};
+  source: "anilist",
+});

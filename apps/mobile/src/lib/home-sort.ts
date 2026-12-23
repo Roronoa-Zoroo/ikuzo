@@ -1,4 +1,5 @@
-import type { HomeSort, LibraryEntry } from "@/lib/store";
+import { displayTitle } from "./library-types";
+import type { HomeSort, LibraryEntry, TitleLanguage } from "./library-types";
 
 interface SortOption {
   label: string;
@@ -18,26 +19,43 @@ export const HOME_SORTS: Record<HomeSort, SortOption> = {
 
 export const HOME_SORT_KEYS: HomeSort[] = ["updated", "title", "rating", "score", "start"];
 
-/** Dates are ISO strings, so they compare like titles do. Undefined: the show has none. */
-const VALUES: Record<HomeSort, (entry: LibraryEntry) => number | string | undefined> = {
+/** Dates are ISO strings, which sort as plain text. Undefined: the show has none. */
+const VALUES: Record<HomeSort, (entry: LibraryEntry, language: TitleLanguage) => number | string | undefined> = {
   rating: ({ anime }) => anime.score,
   score: ({ score }) => (score === 0 ? undefined : score),
   start: ({ anime }) => anime.airedFrom,
-  title: ({ anime }) => anime.title,
+  title: ({ anime }, language) => displayTitle(anime, language),
   updated: ({ updatedAt }) => updatedAt,
 };
 
-const compare = (a: number | string, b: number | string): number =>
-  typeof a === "number" && typeof b === "number" ? a - b : String(a).localeCompare(String(b));
+type Compare = (a: number | string, b: number | string) => number;
 
-/** Orders Home's lists. Shows without a score or date come last, whichever way the list is sorted. */
-export const homeSorter = (sort: HomeSort, reversed: boolean): ((a: LibraryEntry, b: LibraryEntry) => number) => {
+const comparePlain: Compare = (a, b) => {
+  if (a === b) {
+    return 0;
+  }
+  return a < b ? -1 : 1;
+};
+
+/** One collator for the whole list: localeCompare would set one up for every pair of titles. */
+const titleComparer = (): Compare => {
+  const collator = new Intl.Collator(undefined, { numeric: true });
+  return (a, b) => collator.compare(String(a), String(b));
+};
+
+/** Orders Home's lists; titles by the name shown. Shows without a score or date come last, whichever way the list is sorted. */
+export const homeSorter = (
+  sort: HomeSort,
+  reversed: boolean,
+  language: TitleLanguage
+): ((a: LibraryEntry, b: LibraryEntry) => number) => {
   const valueOf = VALUES[sort];
+  const compare = sort === "title" ? titleComparer() : comparePlain;
   // Titles usually run upwards, everything else downwards.
   const direction = (sort === "title") === reversed ? -1 : 1;
   return (a, b) => {
-    const first = valueOf(a);
-    const second = valueOf(b);
+    const first = valueOf(a, language);
+    const second = valueOf(b, language);
     if (first === undefined || second === undefined) {
       return Number(first === undefined) - Number(second === undefined);
     }

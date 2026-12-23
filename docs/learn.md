@@ -46,6 +46,7 @@ The app has two threads that matter. JavaScript runs your components; the UI thr
 - **Animate leaving as well as arriving.** Show-page tabs use Reanimated's `entering` and `exiting` together, so the old page slides out while the new one slides in, continuing from where your finger let go. See `pageEntering`/`pageExiting` in `app/anime/[source]/[id].tsx`.
 - **Show something at once.** A show page draws immediately from the card that was tapped (`placeholderData` in `lib/queries.ts`) and uses grey placeholders (`components/skeleton.tsx`) for what is still loading, so the layout does not jump. All placeholders share one pulse (`makeMutable`), so ones that appear at different moments still pulse in step.
 - **Images use `expo-image`** with a `recyclingKey` in lists and `cachePolicy="memory-disk"`.
+- **Readable and easy to hit.** Text needs a contrast of 4.5 to its background: white goes on `colors.primary`, not on the lighter `colors.accent`. Everything you tap is about 48 dp tall, with `hitSlop` where it looks smaller.
 - **The React Compiler is on** (`experiments.reactCompiler`). It memoizes components for you, so you rarely need `memo` or `useCallback`; the `useMemo` calls in the code are for real work such as sorting the library. One trap: inside a Reanimated worklet (`useAnimatedStyle`), do not write inline callbacks such as `array.map(() => …)`. The compiler moves them out of the worklet and the app crashes. `components/tab-strip.tsx` has the comment.
 - **Safe areas.** Android draws under the status and navigation bars. Top insets are applied in `components/header.tsx`; the bottom inset once, in the root layout.
 
@@ -92,9 +93,13 @@ All writes go through the `library` object at the bottom of `lib/store.ts` (`lib
 `lib/queries.ts` has one hook per request. Things worth copying:
 
 - `staleTime` decides how long data is used before asking again; show pages use anYme's rule (an hour for upcoming shows, two weeks for old finished ones).
-- A **persister** saves each show page to storage, so pages open offline.
+- A **persister** saves each show page to storage, so pages open offline. They have a database of their own (`lib/pages.ts`), which keeps the pages used last, up to about 50 MB. Android's cloud backup leaves it out (`plugins/with-backup-rules.ts`): above 25 MB Android stops backing up the app, list included.
+- `onlineManager` (set up in `app/_layout.tsx` with expo-network) knows when the connection is back, so pages that failed load by themselves.
+- The `signal` a query function gets is passed on for searches and the parts of a show page. When nobody waits for the answer any more, the request is dropped before it is sent.
 - `networkMode: "offlineFirst"` shows saved data straight away.
 - `shouldRetry` does not retry requests the server refused.
+
+AniList allows about 30 requests a minute, so requests take turns (`createRateLimiter` in `packages/anime/src/http.ts`). The page you open goes first and background work last. Lists asked for at the same moment, such as Discover's six rows, go out as one request (`gatherList` in `anilist.ts`), and so do the shows Home refreshes.
 
 ### Local first, then online: search
 
@@ -106,7 +111,9 @@ All writes go through the `library` object at the bottom of `lib/store.ts` (`lib
 
 ### Sync
 
-`lib/sync.ts` sends your changes to AniList and MyAnimeList and pulls the account's list. The decisions (what a pull changes, what gets uploaded) are pure functions in `packages/anime/src/account-sync.ts` and `sync-queue.ts`, with unit tests beside them. Keeping them free of storage and network code is what makes them testable.
+`lib/sync.ts` sends your changes to AniList and MyAnimeList and pulls the account's list. The decisions (what a pull changes, what gets uploaded) are pure functions in `packages/anime/src/account-sync.ts` and `sync-queue.ts`, with unit tests beside them. Keeping them free of storage and network code is what makes them testable. `lib/sync.test.ts` tests the engine around them, with the storage and both services replaced.
+
+The queue is saved to the phone after every change, but not after every show sent (`lib/accounts-storage.ts`): copying a list of 1,000 shows would otherwise write the whole queue 1,000 times.
 
 ## Checks
 

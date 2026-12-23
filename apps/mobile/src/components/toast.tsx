@@ -55,7 +55,7 @@ const TAB_BAR_CLEARANCE = 64;
 const styles = StyleSheet.create({
   bar: {
     alignItems: "center",
-    backgroundColor: colors.text,
+    backgroundColor: colors.toast,
     borderRadius: radius.md,
     elevation: 6,
     flexDirection: "row",
@@ -64,7 +64,7 @@ const styles = StyleSheet.create({
     paddingRight: spacing.sm,
     paddingVertical: spacing.xs,
   },
-  button: { borderRadius: radius.sm, paddingHorizontal: spacing.md, paddingVertical: spacing.sm },
+  button: { borderRadius: radius.sm, paddingHorizontal: spacing.md, paddingVertical: spacing.md },
   root: { left: spacing.md, position: "absolute", right: spacing.md },
   text: { flex: 1, paddingVertical: spacing.sm },
 });
@@ -135,6 +135,7 @@ export const ToastHost = () => {
         {message.action === undefined ? null : (
           <Touchable
             accessibilityRole="button"
+            hitSlop={4}
             onPress={() => {
               if (used.current === message.id) {
                 return;
@@ -146,7 +147,7 @@ export const ToastHost = () => {
             }}
             style={styles.button}
           >
-            <AppText color={colors.accent} variant="label">
+            <AppText color={colors.toastAction} variant="label">
               {message.action.label.toUpperCase()}
             </AppText>
           </Touchable>

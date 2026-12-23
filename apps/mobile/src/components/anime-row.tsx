@@ -154,7 +154,7 @@ export const AnimeRow = ({
               accessibilityLabel="More options"
               accessibilityRole="button"
               borderless
-              hitSlop={10}
+              hitSlop={11}
               onPress={onMore}
               style={styles.more}
             >

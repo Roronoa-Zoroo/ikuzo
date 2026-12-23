@@ -20,18 +20,27 @@ interface ChipRowProps<T> {
   flush?: boolean;
 }
 
+/** Material's chip height, and the 48dp a finger should have to aim at. */
+const CHIP_HEIGHT = 32;
+const TOUCH_HEIGHT = 48;
+const TOUCH_MARGIN = (TOUCH_HEIGHT - CHIP_HEIGHT) / 2;
+
 const styles = StyleSheet.create({
   active: { backgroundColor: colors.accentMuted, borderColor: colors.accent },
   chip: {
     borderColor: colors.border,
     borderRadius: radius.pill,
     borderWidth: 1,
+    justifyContent: "center",
+    minHeight: CHIP_HEIGHT,
     paddingHorizontal: spacing.md,
-    paddingVertical: spacing.xs,
   },
   flush: { paddingHorizontal: 0 },
   label: { alignSelf: "center", width: 56 },
-  row: { alignItems: "center", gap: spacing.sm, paddingHorizontal: spacing.md },
+  // A list only takes touches inside its own bounds, so the room around the chips belongs to it. Half
+  // of that room overlaps what is above and below, which keeps rows of chips close together.
+  list: { flexGrow: 0, marginVertical: -spacing.xs },
+  row: { alignItems: "center", gap: spacing.sm, paddingHorizontal: spacing.md, paddingVertical: TOUCH_MARGIN },
 });
 
 /** Horizontally scrolling filter chips. */
@@ -46,6 +55,7 @@ export const ChipRow = <T extends string | number>({
     contentContainerStyle={[styles.row, flush ? styles.flush : null]}
     horizontal
     showsHorizontalScrollIndicator={false}
+    style={styles.list}
   >
     {label === undefined ? null : (
       <AppText style={styles.label} variant="caption">
@@ -58,6 +68,7 @@ export const ChipRow = <T extends string | number>({
         <Touchable
           accessibilityRole="checkbox"
           accessibilityState={{ checked: active }}
+          hitSlop={{ bottom: TOUCH_MARGIN, top: TOUCH_MARGIN }}
           key={String(option.value)}
           onPress={() => {
             onToggle(option.value);

@@ -45,7 +45,7 @@ const FavoriteHeart = ({ active, onToggle }: { active: boolean; onToggle: () => 
       accessibilityLabel={active ? "Remove from favourites" : "Add to favourites"}
       accessibilityRole="button"
       borderless
-      hitSlop={8}
+      hitSlop={9}
       onPress={() => {
         scale.set(
           withSequence(

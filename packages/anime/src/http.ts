@@ -38,19 +38,89 @@ export const parseJson = <T>(text: string): T => {
 
 export const readJson = async <T>(response: Response): Promise<T> => parseJson<T>(await response.text());
 
+/** How a request is queued, and when to forget about it. */
+export interface RequestOptions {
+  /** "first": what the user just opened. "last": work in the background. Otherwise in between. */
+  priority?: "first" | "last";
+  /** Nobody waits for the answer any more: a queued request is dropped, a running one is stopped. */
+  signal?: AbortSignal;
+}
+
+export class RequestCancelledError extends Error {
+  constructor() {
+    super("The request was cancelled");
+    this.name = "RequestCancelledError";
+  }
+}
+
+const RANKS = { first: 0, last: 2, normal: 1 } as const;
+
+interface Waiting {
+  rank: number;
+  start: () => void;
+}
+
 /**
- * Serialises requests so they are at least `intervalMs` apart.
- * Public anime APIs ban clients that burst (Jikan: 3/s, AniList: ~30-90/min, AniDB: 1 per 2s).
+ * Spaces requests at least `intervalMs` apart. Public anime APIs ban clients that burst
+ * (Jikan: 3/s, AniList: ~30-90/min, AniDB: 1 per 2s).
+ *
+ * When several wait, the most urgent goes next (in order of arrival among equals), so a show
+ * opened while a whole list refreshes does not wait for that list.
  */
 export const createRateLimiter = (intervalMs: number) => {
-  let next = 0;
-  return async <T>(task: () => Promise<T>): Promise<T> => {
-    const now = Date.now();
-    const startAt = Math.max(now, next);
-    next = startAt + intervalMs;
-    if (startAt > now) {
-      await sleep(startAt - now);
+  const waiting: Waiting[] = [];
+  let lastStart = Number.NEGATIVE_INFINITY;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+
+  const schedule = (): void => {
+    if (timer !== undefined || waiting.length === 0) {
+      return;
     }
+    // Between 0 and the interval, also when the phone's clock was changed meanwhile.
+    const delay = Math.min(intervalMs, Math.max(0, lastStart + intervalMs - Date.now()));
+    timer = setTimeout(() => {
+      timer = undefined;
+      const next = waiting.shift();
+      if (next !== undefined) {
+        lastStart = Date.now();
+        next.start();
+      }
+      schedule();
+    }, delay);
+  };
+
+  /** Resolves when it is this request's turn. */
+  const turn = async (rank: number, signal: AbortSignal | undefined): Promise<void> => {
+    if (waiting.length === 0 && Date.now() - lastStart >= intervalMs) {
+      lastStart = Date.now();
+      return;
+    }
+    // oxlint-disable-next-line promise/avoid-new
+    await new Promise<void>((resolve, reject) => {
+      const item: Waiting = { rank, start: resolve };
+      const cancel = () => {
+        const index = waiting.indexOf(item);
+        if (index !== -1) {
+          waiting.splice(index, 1);
+          reject(new RequestCancelledError());
+        }
+      };
+      item.start = () => {
+        signal?.removeEventListener("abort", cancel);
+        resolve();
+      };
+      signal?.addEventListener("abort", cancel);
+      const after = waiting.findIndex((other) => other.rank > rank);
+      waiting.splice(after === -1 ? waiting.length : after, 0, item);
+      schedule();
+    });
+  };
+
+  return async <T>(task: () => Promise<T>, { priority, signal }: RequestOptions = {}): Promise<T> => {
+    if (signal?.aborted === true) {
+      throw new RequestCancelledError();
+    }
+    await turn(RANKS[priority ?? "normal"], signal);
     return await task();
   };
 };
@@ -67,13 +137,22 @@ const REQUEST_TIMEOUT_MS = 8000;
 
 /** fetch that gives up after REQUEST_TIMEOUT_MS, without retries (for APIs that ban retrying clients). */
 export const fetchWithTimeout = async (url: string, init?: RequestInit): Promise<Response> => {
+  const cancelled = init?.signal ?? undefined;
   const controller = new AbortController();
-  const timer = setTimeout(() => {
+  const stop = () => {
     controller.abort();
-  }, REQUEST_TIMEOUT_MS);
+  };
+  const timer = setTimeout(stop, REQUEST_TIMEOUT_MS);
+  cancelled?.addEventListener("abort", stop);
   try {
+    if (cancelled?.aborted === true) {
+      throw new RequestCancelledError();
+    }
     return await fetch(url, { ...init, signal: controller.signal });
   } catch (error) {
+    if (cancelled?.aborted === true) {
+      throw new RequestCancelledError();
+    }
     if (controller.signal.aborted) {
       throw new Error(`No answer from ${new URL(url).host} within ${REQUEST_TIMEOUT_MS / MS_PER_SECOND}s`, {
         cause: error,
@@ -82,6 +161,7 @@ export const fetchWithTimeout = async (url: string, init?: RequestInit): Promise
     throw error;
   } finally {
     clearTimeout(timer);
+    cancelled?.removeEventListener("abort", stop);
   }
 };
 

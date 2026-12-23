@@ -1,3 +1,4 @@
+import type { Source } from "@ikuzo/anime/types";
 import { router } from "expo-router";
 import { useMemo, useState } from "react";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
@@ -16,7 +17,7 @@ import { confirmRemove, watchNextEpisode } from "@/lib/episodes";
 import { HOME_SORT_KEYS, HOME_SORTS, homeSorter } from "@/lib/home-sort";
 import { openAnime } from "@/lib/nav";
 import { saveAnimePages } from "@/lib/queries";
-import { getProvider } from "@/lib/sources";
+import { anilist, getProvider } from "@/lib/sources";
 import {
   displayTitle,
   getEntries,
@@ -47,11 +48,15 @@ const refreshLibrary = async (): Promise<void> => {
     )
     .toSorted((a, b) => b.updatedAt - a.updatedAt)
     .slice(0, REFRESH_LIMIT);
+  const idsFrom = (source: Source) => stale.filter(({ anime }) => anime.source === source).map(({ anime }) => anime.id);
+  const mal = getProvider("mal");
   // allSettled never rejects: one failing show must not stop the others from refreshing.
-  const results = await Promise.allSettled(
-    stale.map(async (entry) => await getProvider(entry.anime.source).getAnime(entry.anime.id))
-  );
-  const shows = results.flatMap((result) => (result.status === "fulfilled" ? [result.value] : []));
+  const results = await Promise.allSettled([
+    // AniList sends all of them at once. MyAnimeList has them one by one, behind anything you open.
+    anilist.getAnimeBatch(idsFrom("anilist"), { priority: "last" }),
+    ...idsFrom("mal").map(async (id) => [await mal.getAnime(id, { priority: "last" })]),
+  ]);
+  const shows = results.flatMap((result) => (result.status === "fulfilled" ? result.value : []));
   library.refreshSnapshots(shows);
   // The same pages are what opening these shows needs: keep them so they open complete at once.
   saveAnimePages(shows);
@@ -147,12 +152,12 @@ const HomeScreen = () => {
     for (const entry of all) {
       result[entry.status].push(entry);
     }
-    const sorter = homeSorter(sort, reversed);
+    const sorter = homeSorter(sort, reversed, language);
     for (const status of WATCH_STATUSES) {
       result[status].sort(sorter);
     }
     return result;
-  }, [all, reversed, sort]);
+  }, [all, language, reversed, sort]);
 
   return (
     <View style={styles.screen}>

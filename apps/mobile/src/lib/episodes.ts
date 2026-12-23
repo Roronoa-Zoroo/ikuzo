@@ -6,6 +6,7 @@ import { showToast } from "@/components/toast";
 
 import { connectedTrackers } from "./accounts";
 import type { LibraryEntry } from "./library-types";
+import { allowOnTimeReminders, canRemindOnTime, ensurePermission } from "./notifications";
 import { entryKeyFor, findEntry, getEntry, library } from "./store";
 
 /**
@@ -18,6 +19,26 @@ export const ensureInLibrary = (anime: AnimeSummary): string => {
     showToast("Added to Plan to watch");
   }
   return entryKeyFor(anime);
+};
+
+/** Turns the episode reminders of a show on or off, asking for the permissions they need. */
+export const setReminders = async (anime: AnimeSummary, on: boolean): Promise<void> => {
+  if (on && !(await ensurePermission())) {
+    Alert.alert(
+      "Notifications are off",
+      "Allow notifications for Ikuzo in your system settings to get episode alerts."
+    );
+    return;
+  }
+  library.update(ensureInLibrary(anime), { notify: on });
+  if (on && !(await canRemindOnTime())) {
+    showToast("Reminders are on, but Android may deliver them late", {
+      label: "Fix",
+      onPress: () => {
+        void allowOnTimeReminders();
+      },
+    });
+  }
 };
 
 /** +1 episode with a haptic tick and an Undo bar, like a proper tracker should. */

@@ -92,3 +92,7 @@ export const DEFAULT_SETTINGS: Settings = {
 };
 
 export type { TrackerId } from "@ikuzo/anime/trackers";
+
+/** Title in the user's preferred language. */
+export const displayTitle = (anime: AnimeSummary, language: TitleLanguage): string =>
+  language === "english" ? (anime.titleEnglish ?? anime.title) : anime.title;

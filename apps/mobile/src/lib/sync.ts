@@ -315,11 +315,11 @@ const queueRestore = (entry: LibraryEntry): void => {
   const pending = new Set(queue.filter((op) => op.key === entry.key && op.kind === "remove").map((op) => op.tracker));
   setQueue((current) => current.filter((op) => !(op.key === entry.key && op.kind === "remove")));
   const now = Date.now();
-  for (const tracker of connectedTrackers()) {
-    if (!pending.has(tracker)) {
-      enqueue(saveOp(entry, tracker, fullChange(entry), now));
-    }
-  }
+  enqueue(
+    connectedTrackers()
+      .filter((tracker) => !pending.has(tracker))
+      .map((tracker) => saveOp(entry, tracker, fullChange(entry), now))
+  );
   scheduleFlush(FLUSH_DELAY_MS);
 };
 
@@ -338,23 +338,24 @@ const queueChange = (change: LibraryChange): void => {
   const { entry } = change;
   const { enqueue } = useAccounts.getState();
   const now = Date.now();
-  for (const tracker of [main, ...mirrorTrackers()]) {
-    if (change.kind === "remove") {
-      enqueue({
-        at: now,
-        ids: entry.anime.ids,
-        key: entry.key,
-        kind: "remove",
-        notBefore: now + UNDO_WINDOW_MS,
-        title: entry.anime.title,
-        tracker,
-      });
-    } else {
+  enqueue(
+    [main, ...mirrorTrackers()].map((tracker): SyncOp => {
+      if (change.kind === "remove") {
+        return {
+          at: now,
+          ids: entry.anime.ids,
+          key: entry.key,
+          kind: "remove",
+          notBefore: now + UNDO_WINDOW_MS,
+          title: entry.anime.title,
+          tracker,
+        };
+      }
       // The copy account is never read, so it may not have the show yet: it always gets every field.
       const fields = change.isNew || tracker !== main ? fullChange(entry) : change.change;
-      enqueue(saveOp(entry, tracker, fields, now));
-    }
-  }
+      return saveOp(entry, tracker, fields, now);
+    })
+  );
   scheduleFlush(FLUSH_DELAY_MS);
 };
 
@@ -619,9 +620,7 @@ export const uploadLocalList = async (): Promise<PullSummary> => {
   const list = await downloadList(tracker);
   const missing = planUpload(getEntries(), list);
   const now = Date.now();
-  for (const entry of missing) {
-    enqueue(saveOp(entry, tracker, fullChange(entry), now));
-  }
+  enqueue(missing.map((entry) => saveOp(entry, tracker, fullChange(entry), now)));
   setAwaitingChoice(undefined);
   // Queued additions stay in the library while they upload; everything else follows the account.
   return await pull({ allowBulkRemoval: true });
@@ -646,9 +645,7 @@ export const copyListTo = (tracker: TrackerId): number => {
   const { enqueue } = useAccounts.getState();
   const now = Date.now();
   const entries = getEntries();
-  for (const entry of entries) {
-    enqueue(saveOp(entry, tracker, fullChange(entry), now));
-  }
+  enqueue(entries.map((entry) => saveOp(entry, tracker, fullChange(entry), now)));
   void flush();
   return entries.length;
 };

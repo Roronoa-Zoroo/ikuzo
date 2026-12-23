@@ -9,7 +9,7 @@ export const fontFamily = Platform.select({ android: "GoogleSans", default: unde
 
 /** Dark navy palette: easy on the eyes for late-night episode tracking. */
 export const colors = {
-  /** theme_NightBlue_accent */
+  /** Highlights: icons, bars, text on dark surfaces. Too light to put white text on, see primary. */
   accent: "#42a5f5",
   accentMuted: "#173b5e",
   /** custom_background */
@@ -20,8 +20,8 @@ export const colors = {
   cardPressed: "#1e2b40",
   danger: "#ef5350",
   overlay: "rgba(5, 9, 18, 0.72)",
-  /** colorPrimary: filled buttons */
-  primary: "#2196f3",
+  /** Filled buttons, dark enough for white text (textStrong). */
+  primary: "#1976d2",
   ripple: "rgba(238, 242, 251, 0.12)",
   success: "#4caf7d",
   surface: "#141f31",
@@ -29,7 +29,10 @@ export const colors = {
   text: "rgba(255, 255, 255, 0.88)",
   textMuted: "#9aa6bf",
   textStrong: "#ffffff",
-  textSubtle: "#6c7893",
+  textSubtle: "#8491ae",
+  /** The light confirmation bar at the bottom, and its button. */
+  toast: "#e2e3e5",
+  toastAction: "#0d5aa7",
   warning: "#f5a524",
 } as const;
 

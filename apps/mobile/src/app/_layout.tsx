@@ -1,22 +1,24 @@
 import { parseJson } from "@ikuzo/anime/http";
-import { focusManager, QueryClientProvider } from "@tanstack/react-query";
+import { focusManager, onlineManager, QueryClientProvider } from "@tanstack/react-query";
+import * as Network from "expo-network";
 import { Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import * as SystemUI from "expo-system-ui";
 import { useEffect, useMemo, useState } from "react";
-import { AppState, StyleSheet } from "react-native";
+import { AppState, Platform, StyleSheet } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { FlightHost } from "@/components/flight-host";
 import { loadIconFont } from "@/components/material-icon";
 import { showToast, ToastHost } from "@/components/toast";
-import { useAccounts } from "@/lib/accounts";
+import { saveAccountsNow, useAccounts } from "@/lib/accounts";
 import { whenLibraryReady } from "@/lib/db";
 import { openAnime } from "@/lib/nav";
 import { handleNotificationTaps, setupNotifications, syncReminders } from "@/lib/notifications";
 import type { Reminder } from "@/lib/notifications";
+import { tidyPages } from "@/lib/pages";
 import { queryClient, useLibraryAiring } from "@/lib/queries";
 import { displayTitle, getEntry, useSettings } from "@/lib/store";
 import { pullQuietly, startSyncWatcher, syncOnForeground } from "@/lib/sync";
@@ -110,11 +112,20 @@ const TrackerSync = () => {
     const subscription = AppState.addEventListener("change", (state) => {
       if (state === "active") {
         syncOnForeground();
+      } else {
+        // The app may be closed from here on.
+        saveAccountsNow();
+      }
+    });
+    const stopWaitingForNetwork = onlineManager.subscribe((online) => {
+      if (online) {
+        syncOnForeground();
       }
     });
     return () => {
       cancelled = true;
       stopWatcher();
+      stopWaitingForNetwork();
       subscription.remove();
     };
   }, []);
@@ -136,6 +147,49 @@ const useRefetchOnReturn = () => {
   }, []);
 };
 
+/**
+ * Tells TanStack Query whether there is a connection, so pages that failed without one load as soon
+ * as it is back. (In a browser it finds out by itself.)
+ */
+const watchConnection = () => {
+  if (Platform.OS === "web") {
+    return;
+  }
+  onlineManager.setEventListener((setOnline) => {
+    const update = ({ isConnected }: Network.NetworkState) => {
+      setOnline(isConnected ?? true);
+    };
+    const start = async () => {
+      try {
+        update(await Network.getNetworkStateAsync());
+      } catch {
+        // Unknown: requests are tried as if there is a connection.
+      }
+    };
+    void start();
+    const subscription = Network.addNetworkStateListener(update);
+    return () => {
+      subscription.remove();
+    };
+  });
+};
+
+watchConnection();
+
+/** Old saved pages are cleared out once the app has settled, not while it starts. */
+const TIDY_AFTER_MS = 10_000;
+
+const useTidyPages = () => {
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      void tidyPages();
+    }, TIDY_AFTER_MS);
+    return () => {
+      clearTimeout(timer);
+    };
+  }, []);
+};
+
 const isFromCard = (params: object | undefined): boolean =>
   params !== undefined && "from" in params && params.from === "card";
 
@@ -145,6 +199,7 @@ const RootLayout = () => {
   const insets = useSafeAreaInsets();
   const [state, setState] = useState<LoadState>("loading");
   useRefetchOnReturn();
+  useTidyPages();
 
   useEffect(() => {
     const load = async () => {

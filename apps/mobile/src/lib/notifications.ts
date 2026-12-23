@@ -92,12 +92,14 @@ const replaceReminders = async (reminders: Reminder[]): Promise<void> => {
 
 /** The reminder update that is running or last ran; the next one waits for it. */
 let lastUpdate: Promise<void> = Promise.resolve();
+let current: Reminder[] | undefined;
 
 /**
  * Replaces the episode reminders. Updates run one after another: two overlapping runs would both
  * cancel the old reminders and then both schedule, leaving every reminder twice.
  */
 export const syncReminders = async (reminders: Reminder[]): Promise<void> => {
+  current = reminders;
   const previous = lastUpdate;
   const run = (async () => {
     try {
@@ -109,6 +111,27 @@ export const syncReminders = async (reminders: Reminder[]): Promise<void> => {
   })();
   lastUpdate = run;
   await run;
+};
+
+/**
+ * Whether Android delivers reminders at the minute they are set for. Without its "Alarms & reminders"
+ * permission, which Android 14 and later leave off for new apps, they can come late.
+ */
+export const canRemindOnTime = async (): Promise<boolean> => {
+  if (Platform.OS !== "android") {
+    return true;
+  }
+  const permission = await Notifications.getExactAlarmPermissionsAsync();
+  return permission.granted;
+};
+
+/** Opens Android's screen for that permission; reminders already set are set again with it. */
+export const allowOnTimeReminders = async (): Promise<boolean> => {
+  const permission = await Notifications.requestExactAlarmPermissionsAsync();
+  if (permission.granted && current !== undefined) {
+    await syncReminders(current);
+  }
+  return permission.granted;
 };
 
 /**

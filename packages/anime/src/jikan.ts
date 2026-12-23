@@ -1,4 +1,5 @@
 import { createRateLimiter, fetchWithRetry, readJson } from "./http";
+import type { RequestOptions } from "./http";
 import type {
   AiringStatus,
   AnimeDetail,
@@ -259,7 +260,11 @@ export const createJikanProvider = (): AnimeProvider => {
   const limit = createRateLimiter(REQUEST_INTERVAL_MS);
   let genreCache: { id: number; name: string }[] | undefined;
 
-  const get = async <T>(path: string, params: Record<string, string | number | undefined> = {}): Promise<T> => {
+  const get = async <T>(
+    path: string,
+    params: Record<string, string | number | undefined> = {},
+    options: RequestOptions = {}
+  ): Promise<T> => {
     const query = new URLSearchParams();
     for (const [key, value] of Object.entries(params)) {
       if (value !== undefined && value !== "") {
@@ -268,9 +273,9 @@ export const createJikanProvider = (): AnimeProvider => {
     }
     const qs = query.size > 0 ? `?${query.toString()}` : "";
     return await limit(async () => {
-      const response = await fetchWithRetry(`${BASE_URL}${path}${qs}`);
+      const response = await fetchWithRetry(`${BASE_URL}${path}${qs}`, { signal: options.signal });
       return await readJson<T>(response);
-    });
+    }, options);
   };
 
   const loadGenres = async (): Promise<{ id: number; name: string }[]> => {
@@ -299,8 +304,8 @@ export const createJikanProvider = (): AnimeProvider => {
       return genres.map((genre) => genre.name);
     },
 
-    async getAnime(id) {
-      const { data } = await get<{ data: JikanAnime }>(`/anime/${id}/full`);
+    async getAnime(id, options) {
+      const { data } = await get<{ data: JikanAnime }>(`/anime/${id}/full`, {}, { priority: "first", ...options });
       return toDetail(data);
     },
 
@@ -338,14 +343,14 @@ export const createJikanProvider = (): AnimeProvider => {
       return detail;
     },
 
-    async getCharacters(id) {
+    async getCharacters(id, options) {
       const { data } = await get<{
         data: {
           character: { mal_id: number; name: string; images: JikanImages };
           role: string;
           voice_actors?: { language: string; person: JikanPerson }[];
         }[];
-      }>(`/anime/${id}/characters`);
+      }>(`/anime/${id}/characters`, {}, options);
       return data.map((entry): CharacterRole => ({
         id: entry.character.mal_id,
         image: imageOf(entry.character.images),
@@ -369,9 +374,11 @@ export const createJikanProvider = (): AnimeProvider => {
       return episodes;
     },
 
-    async getRecommendations(id) {
+    async getRecommendations(id, options) {
       const { data } = await get<{ data: { entry: { mal_id: number; title: string; images: JikanImages } }[] }>(
-        `/anime/${id}/recommendations`
+        `/anime/${id}/recommendations`,
+        {},
+        options
       );
       return data.map(({ entry }): AnimeSummary => ({
         episodes: null,
@@ -387,7 +394,7 @@ export const createJikanProvider = (): AnimeProvider => {
       }));
     },
 
-    async getReviews(id, page = 1) {
+    async getReviews(id, page = 1, options = {}) {
       const result = await get<
         JikanList<{
           mal_id: number;
@@ -398,7 +405,7 @@ export const createJikanProvider = (): AnimeProvider => {
           date?: string;
           is_spoiler?: boolean;
         }>
-      >(`/anime/${id}/reviews`, { page, preliminary: "true", spoilers: "true" });
+      >(`/anime/${id}/reviews`, { page, preliminary: "true", spoilers: "true" }, options);
       return {
         hasNextPage: result.pagination?.has_next_page ?? false,
         items: result.data.map((review): Review => ({
@@ -415,7 +422,7 @@ export const createJikanProvider = (): AnimeProvider => {
       };
     },
 
-    async getStats(id) {
+    async getStats(id, options) {
       const { data } = await get<{
         data: {
           watching: number;
@@ -425,7 +432,7 @@ export const createJikanProvider = (): AnimeProvider => {
           plan_to_watch: number;
           scores?: { score: number; votes: number }[];
         };
-      }>(`/anime/${id}/statistics`);
+      }>(`/anime/${id}/statistics`, {}, options);
       const stats: AnimeStats = {
         scores: (data.scores ?? []).map(({ score, votes }) => ({ score, votes })),
         statuses: [
@@ -472,7 +479,7 @@ export const createJikanProvider = (): AnimeProvider => {
       return uniqueById(items);
     },
 
-    async search(params) {
+    async search(params, options) {
       const page = params.page ?? 1;
       const wantsGenres = (params.genres?.length ?? 0) > 0;
       const allGenres = wantsGenres ? await loadGenres() : [];
@@ -480,19 +487,23 @@ export const createJikanProvider = (): AnimeProvider => {
         .filter((genre) => params.genres?.includes(genre.name) === true)
         .map((genre) => genre.id);
       const hasQuery = (params.query ?? "") !== "";
-      const result = await get<JikanList<JikanAnime>>("/anime", {
-        // Both ends, or Jikan returns everything from that year onwards.
-        end_date: params.year === undefined ? undefined : `${params.year}-12-31`,
-        genres: genreIds.length > 0 ? genreIds.join(",") : undefined,
-        order_by: hasQuery ? "members" : "score",
-        page,
-        q: params.query,
-        sfw: "true",
-        sort: "desc",
-        start_date: params.year === undefined ? undefined : `${params.year}-01-01`,
-        status: params.status === undefined ? undefined : SEARCH_STATUSES[params.status],
-        type: params.format === undefined ? undefined : SEARCH_FORMATS[params.format],
-      });
+      const result = await get<JikanList<JikanAnime>>(
+        "/anime",
+        {
+          // Both ends, or Jikan returns everything from that year onwards.
+          end_date: params.year === undefined ? undefined : `${params.year}-12-31`,
+          genres: genreIds.length > 0 ? genreIds.join(",") : undefined,
+          order_by: hasQuery ? "members" : "score",
+          page,
+          q: params.query,
+          sfw: "true",
+          sort: "desc",
+          start_date: params.year === undefined ? undefined : `${params.year}-01-01`,
+          status: params.status === undefined ? undefined : SEARCH_STATUSES[params.status],
+          type: params.format === undefined ? undefined : SEARCH_FORMATS[params.format],
+        },
+        options
+      );
       return toPaged(result, page);
     },
 

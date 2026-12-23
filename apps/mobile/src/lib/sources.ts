@@ -6,7 +6,7 @@ import { createMalProvider } from "@ikuzo/anime/mal";
 import type { AnimeProvider, Source } from "@ikuzo/anime/types";
 
 import { readEnv } from "./env";
-import { kv } from "./kv";
+import { pages } from "./pages";
 import { MAL_CLIENT_ID } from "./trackers-config";
 
 export const anilist = createAniListProvider();
@@ -28,8 +28,8 @@ export const anidb: AniDbClient | undefined =
     ? undefined
     : createAniDbClient({
         cache: {
-          get: kv.getItem,
-          set: kv.setItem,
+          get: pages.getItem,
+          set: pages.setItem,
         },
         client: anidbClientName,
         clientVersion: Number.isFinite(anidbClientVersion) ? anidbClientVersion : 1,

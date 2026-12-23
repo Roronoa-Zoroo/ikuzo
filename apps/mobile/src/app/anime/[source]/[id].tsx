@@ -369,6 +369,7 @@ const Detail = ({ anime, partial }: { anime: AnimeDetail; partial: boolean }) =>
           onPress={() => {
             showSynonyms(anime);
           }}
+          hitSlop={{ bottom: 7, top: 7 }}
           style={styles.titleButton}
         >
           <AppText

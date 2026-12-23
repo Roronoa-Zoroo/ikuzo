@@ -32,7 +32,7 @@ In **Settings → Accounts** you can connect AniList, MyAnimeList or both:
 - **The first account owns your list:** Ikuzo shows it and edits it (status, progress, score). If your phone already has a list, you choose: upload the shows the account does not have, or use the account's list.
 - **A second account** receives a copy of every change and is never read back.
 - **Your changes go out automatically:** +1, status, score and deletions are sent to every connected account within a couple of seconds.
-- **Offline:** changes wait in a queue and are sent when the app is opened again or you pull to refresh.
+- **Offline:** changes wait in a queue and are sent when the connection is back, the app is opened again or you pull to refresh.
 - **Expired sign-in:** changes stay queued until you tap **Reconnect**. Nothing is lost.
 - **Changes made on the websites** come in when the app starts, when you return to it after a while, or when you pull to refresh Home. That includes removals; if a sync would remove many shows at once, Ikuzo asks first.
 

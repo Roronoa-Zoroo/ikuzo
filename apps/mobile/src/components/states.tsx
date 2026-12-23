@@ -60,7 +60,7 @@ export const ErrorState = ({ error, onRetry }: { error: unknown; onRetry?: () =>
       {describeError(error)}
     </AppText>
     {onRetry === undefined ? null : (
-      <Touchable accessibilityRole="button" onPress={onRetry} style={styles.button}>
+      <Touchable accessibilityRole="button" hitSlop={6} onPress={onRetry} style={styles.button}>
         <AppText variant="label">Try again</AppText>
       </Touchable>
     )}

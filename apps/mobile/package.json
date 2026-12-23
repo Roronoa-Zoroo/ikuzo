@@ -11,7 +11,8 @@
     "web": "expo start --web",
     "check-types": "tsc --noEmit",
     "export": "expo export --platform android",
-    "doctor": "expo-doctor"
+    "doctor": "expo-doctor",
+    "test": "vitest run"
   },
   "dependencies": {
     "@expo-google-fonts/google-sans": "0.4.5",
@@ -33,6 +34,7 @@
     "expo-haptics": "~58.0.8",
     "expo-image": "~58.0.19",
     "expo-linking": "~58.0.17",
+    "expo-network": "~58.0.6",
     "expo-notifications": "~58.1.12",
     "expo-router": "~58.1.1",
     "expo-secure-store": "~58.0.4",
@@ -57,6 +59,7 @@
     "@types/node": "^26.6.12",
     "@types/react": "~19.3.4",
     "babel-plugin-react-compiler": "^1.0.0",
-    "typescript": "~6.0.3"
+    "typescript": "~6.0.3",
+    "vitest": "5.1.2"
   }
 }

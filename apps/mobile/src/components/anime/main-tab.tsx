@@ -3,7 +3,7 @@ import { broadcastInLocalTime, estimateNextEpisode, formatCountdown } from "@iku
 import { SOURCE_LABELS } from "@ikuzo/anime/types";
 import type { AnimeDetail } from "@ikuzo/anime/types";
 import { useState } from "react";
-import { Alert, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 // Not React Native's list: a quick flick on that one would change tabs, see AnimeCarousel.
 
 import { AnimeCarousel } from "@/components/anime-carousel";
@@ -17,11 +17,10 @@ import { SwipeRow } from "@/components/swipe-row";
 import { AppText } from "@/components/text";
 import { Touchable } from "@/components/touchable";
 import { UpdateSheet } from "@/components/update-sheet";
-import { ensureInLibrary, watchNextEpisode } from "@/lib/episodes";
+import { setReminders, watchNextEpisode } from "@/lib/episodes";
 import { capitalize, formatAirTime, formatCount, formatDateRange } from "@/lib/format";
 import { openLink, redditUrl } from "@/lib/links";
 import { openAnime, openCharacter, openCharacters } from "@/lib/nav";
-import { ensurePermission } from "@/lib/notifications";
 import { loadSavedAnime, useCharacters, useRecommendations } from "@/lib/queries";
 import { animeKey, characterKey, library, useFavoriteCharacters } from "@/lib/store";
 import type { LibraryEntry, WatchStatus } from "@/lib/store";
@@ -72,7 +71,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     gap: spacing.sm,
     paddingHorizontal: 10,
-    paddingVertical: 4,
+    paddingVertical: 7,
   },
   linkLabel: { color: colors.textStrong, fontSize: 14, fontWeight: "600" },
   links: { flexDirection: "row", flexWrap: "wrap", gap: spacing.md, justifyContent: "center", marginTop: spacing.sm },
@@ -154,7 +153,7 @@ const ListControls = ({ anime, entry, bookmarked }: ShowProps & { bookmarked: bo
         />
       </View>
       {entry === undefined ? (
-        <Touchable accessibilityRole="button" onPress={openEditor} style={styles.primaryButton}>
+        <Touchable accessibilityRole="button" hitSlop={5} onPress={openEditor} style={styles.primaryButton}>
           <AppText style={styles.buttonText}>ADD TO LIST</AppText>
         </Touchable>
       ) : (
@@ -162,6 +161,7 @@ const ListControls = ({ anime, entry, bookmarked }: ShowProps & { bookmarked: bo
           <Touchable
             accessibilityLabel="Watched one more episode"
             accessibilityRole="button"
+            hitSlop={5}
             onPress={() => {
               watchNextEpisode(key);
             }}
@@ -169,7 +169,7 @@ const ListControls = ({ anime, entry, bookmarked }: ShowProps & { bookmarked: bo
           >
             <AppText style={styles.buttonText}>+1</AppText>
           </Touchable>
-          <Touchable accessibilityRole="button" onPress={openEditor} style={styles.outlineButton}>
+          <Touchable accessibilityRole="button" hitSlop={5} onPress={openEditor} style={styles.outlineButton}>
             <AppText style={styles.buttonText}>UPDATE</AppText>
           </Touchable>
         </>
@@ -194,17 +194,6 @@ const NextEpisodeCard = ({ anime, entry }: ShowProps) => {
     return null;
   }
 
-  const toggleNotify = async () => {
-    if (!notify && !(await ensurePermission())) {
-      Alert.alert(
-        "Notifications are off",
-        "Allow notifications for Ikuzo in your system settings to get episode alerts."
-      );
-      return;
-    }
-    library.update(ensureInLibrary(anime), { notify: !notify });
-  };
-
   return (
     <Section>
       <View style={styles.center}>
@@ -223,8 +212,9 @@ const NextEpisodeCard = ({ anime, entry }: ShowProps) => {
         <Touchable
           accessibilityRole="switch"
           accessibilityState={{ checked: notify }}
+          hitSlop={11}
           onPress={() => {
-            void toggleNotify();
+            void setReminders(anime, !notify);
           }}
         >
           <AppText color={colors.accent} variant="heading">
@@ -257,7 +247,7 @@ const LinkButton = ({
   label: string;
   onPress: () => void;
 }) => (
-  <Touchable accessibilityRole="link" onPress={onPress} style={styles.linkButton}>
+  <Touchable accessibilityRole="link" hitSlop={6} onPress={onPress} style={styles.linkButton}>
     <MaterialIcon color={iconColor} name={icon} size={18} />
     <AppText style={styles.linkLabel}>{label}</AppText>
   </Touchable>

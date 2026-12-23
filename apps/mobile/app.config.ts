@@ -2,6 +2,7 @@ import type { ConfigContext, ExpoConfig } from "expo/config";
 
 import { withAbiSplits } from "./plugins/with-abi-splits.ts";
 import { withAniDbCleartext } from "./plugins/with-anidb-cleartext.ts";
+import { withBackupRules } from "./plugins/with-backup-rules.ts";
 import { readEnv } from "./src/lib/env.ts";
 
 const BACKGROUND = "#0f1626";
@@ -16,7 +17,7 @@ const VERSION = readEnv(process.env.IKUZO_VERSION, "0.1.0");
 const BUILD_NUMBER = Number(readEnv(process.env.IKUZO_BUILD_NUMBER, "1"));
 
 // The app's own config plugins, in ./plugins.
-const withLocalPlugins = (app: ExpoConfig) => withAbiSplits(withAniDbCleartext(app));
+const withLocalPlugins = (app: ExpoConfig) => withBackupRules(withAbiSplits(withAniDbCleartext(app)));
 
 const config = ({ config: base }: ConfigContext): ExpoConfig =>
   withLocalPlugins({
@@ -28,7 +29,16 @@ const config = ({ config: base }: ConfigContext): ExpoConfig =>
         foregroundImage: "./assets/android-icon-foreground.png",
         monochromeImage: "./assets/android-icon-monochrome.png",
       },
+      // Asked for by templates and libraries, used by nothing in Ikuzo.
+      blockedPermissions: [
+        "android.permission.ACCESS_WIFI_STATE",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.SYSTEM_ALERT_WINDOW",
+        "android.permission.WRITE_EXTERNAL_STORAGE",
+      ],
       package: BUNDLE_ID,
+      // Episode reminders on the minute. Android 14 and later leave it to the user (lib/notifications.ts).
+      permissions: ["android.permission.SCHEDULE_EXACT_ALARM"],
       predictiveBackGestureEnabled: false,
       versionCode: BUILD_NUMBER,
     },

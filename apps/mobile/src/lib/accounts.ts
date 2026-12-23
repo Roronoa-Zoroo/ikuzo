@@ -1,14 +1,14 @@
-import { enqueueOp } from "@ikuzo/anime/sync-queue";
+import { enqueueOps } from "@ikuzo/anime/sync-queue";
 import type { HoldReason, SyncOp } from "@ikuzo/anime/sync-queue";
 import type { TrackerId, TrackerProfile } from "@ikuzo/anime/trackers";
 import { create } from "zustand";
-import { createJSONStorage, persist } from "zustand/middleware";
+import { persist } from "zustand/middleware";
 
-import { kv } from "./kv";
+import { createAccountsStorage } from "./accounts-storage";
 
 export type { HoldReason, SyncOp } from "@ikuzo/anime/sync-queue";
 
-interface AccountsState {
+export interface AccountsState {
   /** Signed-in accounts. Tokens are kept separately in secure storage. */
   profiles: Partial<Record<TrackerId, TrackerProfile>>;
   queue: SyncOp[];
@@ -33,7 +33,8 @@ interface AccountsState {
 
 interface AccountsActions {
   setProfile: (tracker: TrackerId, profile: TrackerProfile | undefined) => void;
-  enqueue: (op: SyncOp) => void;
+  /** Adds changes to the queue in one go, so a whole list is saved to the phone once. */
+  enqueue: (ops: readonly SyncOp[]) => void;
   setQueue: (update: (queue: SyncOp[]) => SyncOp[]) => void;
   setStatus: (status: Partial<Pick<AccountsState, "lastSyncAt" | "lastError" | "syncing">>) => void;
   setNeedsSignIn: (tracker: TrackerId, needed: boolean) => void;
@@ -42,11 +43,16 @@ interface AccountsActions {
   setAwaitingChoice: (tracker: TrackerId | undefined) => void;
 }
 
+const storage = createAccountsStorage();
+
+/** Writes what is still waiting to be saved. Called when the app leaves the screen. */
+export const saveAccountsNow = storage.saveNow;
+
 export const useAccounts = create<AccountsState & AccountsActions>()(
   persist(
     (set) => ({
-      enqueue: (op) => {
-        set((state) => ({ queue: enqueueOp(state.queue, op) }));
+      enqueue: (ops) => {
+        set((state) => ({ queue: enqueueOps(state.queue, ops) }));
       },
       needsSignIn: [],
       profiles: {},
@@ -103,7 +109,7 @@ export const useAccounts = create<AccountsState & AccountsActions>()(
         profiles,
         queue,
       }),
-      storage: createJSONStorage(() => kv),
+      storage,
       // No version bump: zustand drops saved state on a version change without a migrate
       // function, which would sign everyone out. Old queues are filtered in merge() instead.
     }

@@ -1,3 +1,5 @@
+import type { RequestOptions } from "./http";
+
 /** Where a piece of anime data came from. AniDB is an add-on source (episodes), not a browse source. */
 export type Source = "mal" | "anilist";
 
@@ -178,16 +180,16 @@ export interface Episode {
 /** Every browse source implements this. Optional members are capabilities a source may lack. */
 export interface AnimeProvider {
   source: Source;
-  getAnime: (id: number) => Promise<AnimeDetail>;
-  getCharacters: (id: number) => Promise<CharacterRole[]>;
-  getRecommendations: (id: number) => Promise<AnimeSummary[]>;
-  getReviews: (id: number, page?: number) => Promise<Paged<Review>>;
-  getStats: (id: number) => Promise<AnimeStats>;
+  getAnime: (id: number, options?: RequestOptions) => Promise<AnimeDetail>;
+  getCharacters: (id: number, options?: RequestOptions) => Promise<CharacterRole[]>;
+  getRecommendations: (id: number, options?: RequestOptions) => Promise<AnimeSummary[]>;
+  getReviews: (id: number, page?: number, options?: RequestOptions) => Promise<Paged<Review>>;
+  getStats: (id: number, options?: RequestOptions) => Promise<AnimeStats>;
   getThemes?: (id: number) => Promise<Themes>;
   /** The full episode list, when the source has one. */
   getEpisodes?: (id: number) => Promise<Episode[]>;
   getCharacter: (id: number) => Promise<CharacterDetail>;
-  search: (params: SearchParams) => Promise<Paged<AnimeSummary>>;
+  search: (params: SearchParams, options?: RequestOptions) => Promise<Paged<AnimeSummary>>;
   browse: (list: BrowseList, page?: number) => Promise<Paged<AnimeSummary>>;
   seasonal: (year: number, season: Season, page?: number) => Promise<Paged<AnimeSummary>>;
   /** Shows broadcasting on a weekday (0 = Sunday). */

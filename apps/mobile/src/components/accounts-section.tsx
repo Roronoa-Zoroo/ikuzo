@@ -45,7 +45,7 @@ const styles = StyleSheet.create({
   },
   divider: { backgroundColor: colors.border, height: 1 },
   error: { color: colors.danger },
-  primary: { backgroundColor: colors.accent, borderColor: colors.accent },
+  primary: { backgroundColor: colors.primary, borderColor: colors.primary },
   row: { alignItems: "center", flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
   stack: { gap: spacing.md },
 });
@@ -75,10 +75,17 @@ const Button = ({ label, onPress, primary = false, busy = false }: ButtonProps) 
     accessibilityRole="button"
     accessibilityState={{ busy }}
     disabled={busy}
+    hitSlop={5}
     onPress={onPress}
     style={[styles.button, primary ? styles.primary : null]}
   >
-    {busy ? <ActivityIndicator color={colors.text} /> : <AppText variant="label">{label}</AppText>}
+    {busy ? (
+      <ActivityIndicator color={colors.text} />
+    ) : (
+      <AppText color={primary ? colors.textStrong : colors.text} variant="label">
+        {label}
+      </AppText>
+    )}
   </Touchable>
 );
 

@@ -30,7 +30,7 @@ const styles = StyleSheet.create({
   content: { gap: spacing.md, paddingBottom: spacing.xl },
   random: {
     alignItems: "center",
-    backgroundColor: colors.accent,
+    backgroundColor: colors.primary,
     borderRadius: radius.md,
     flexDirection: "row",
     gap: spacing.md,
@@ -123,11 +123,11 @@ const DiscoverScreen = () => {
           style={styles.random}
         >
           {random.isPending ? (
-            <ActivityIndicator color={colors.text} />
+            <ActivityIndicator color={colors.textStrong} />
           ) : (
-            <MaterialIcon color={colors.text} name="shuffle" size={22} />
+            <MaterialIcon color={colors.textStrong} name="shuffle" size={22} />
           )}
-          <AppText style={styles.randomLabel} variant="label">
+          <AppText color={colors.textStrong} style={styles.randomLabel} variant="label">
             Don&apos;t know what to watch? Random anime
           </AppText>
         </Touchable>

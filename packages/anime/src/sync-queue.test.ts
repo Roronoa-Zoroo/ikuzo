@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { enqueueOp, holdBulkRemovals, mergeOp } from "./sync-queue";
+import { enqueueOps, holdBulkRemovals, mergeOp } from "./sync-queue";
 import type { SyncOp } from "./sync-queue";
 
 const op = (overrides: Partial<SyncOp> = {}): SyncOp => ({
@@ -35,10 +35,19 @@ describe("mergeOp", () => {
   });
 });
 
-describe("enqueueOp", () => {
+describe("enqueueOps", () => {
   it("keeps one op per show and service", () => {
-    const queue = enqueueOp(enqueueOp([op()], op({ at: 2 })), op({ at: 3, tracker: "mal" }));
+    const queue = enqueueOps([op()], [op({ at: 2 }), op({ at: 3, tracker: "mal" })]);
     expect(queue).toHaveLength(2);
+  });
+
+  it("merges changes added together and moves the show to the end", () => {
+    const other = op({ key: "anilist:2" });
+    const queue = enqueueOps(
+      [op({ change: { progress: 2 } }), other],
+      [op({ at: 2, change: { score: 8 } }), op({ at: 3, change: { progress: 3 } })]
+    );
+    expect(queue).toEqual([other, op({ at: 3, change: { progress: 3, score: 8 } })]);
   });
 });
 
