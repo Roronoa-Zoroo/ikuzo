@@ -1,12 +1,11 @@
-import { parseJson, setConnected } from "@ikuzo/anime/http";
+import { parseJson } from "@ikuzo/anime/http";
 import { focusManager, onlineManager, QueryClientProvider } from "@tanstack/react-query";
-import * as Network from "expo-network";
 import { Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import * as SystemUI from "expo-system-ui";
 import { useEffect, useMemo, useState } from "react";
-import { AppState, Platform, StyleSheet } from "react-native";
+import { AppState, StyleSheet } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -14,6 +13,7 @@ import { FlightHost } from "@/components/flight-host";
 import { loadIconFont } from "@/components/material-icon";
 import { showToast, ToastHost } from "@/components/toast";
 import { saveAccountNow, useAccount } from "@/lib/account";
+import { watchConnection } from "@/lib/connection";
 import { whenLibraryReady } from "@/lib/db";
 import { openAnime } from "@/lib/nav";
 import { handleNotificationTaps, setupNotifications, syncReminders } from "@/lib/notifications";
@@ -147,36 +147,7 @@ const useRefetchOnReturn = () => {
   }, []);
 };
 
-/**
- * Tells TanStack Query whether there is a connection, so pages that failed without one load as soon
- * as it is back. (In a browser it finds out by itself.)
- */
-const watchConnection = () => {
-  if (Platform.OS === "web") {
-    onlineManager.subscribe(setConnected);
-    return;
-  }
-  onlineManager.setEventListener((setOnline) => {
-    const update = ({ isConnected }: Network.NetworkState) => {
-      setOnline(isConnected ?? true);
-    };
-    const start = async () => {
-      try {
-        update(await Network.getNetworkStateAsync());
-      } catch {
-        // Unknown: requests are tried as if there is a connection.
-      }
-    };
-    void start();
-    const subscription = Network.addNetworkStateListener(update);
-    return () => {
-      subscription.remove();
-    };
-  });
-  onlineManager.subscribe(setConnected);
-};
-
-watchConnection();
+watchConnection(queryClient);
 
 /** Old saved pages are cleared out once the app has settled, not while it starts. */
 const TIDY_AFTER_MS = 10_000;

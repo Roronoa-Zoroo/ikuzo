@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Usage: android-lists.py <package> <output-dir> <apk> <released-apk>
 
-Swipes between Home's lists while they are full of shows, on a screen as large as a phone's, and
+Swipes between Home's lists and scrolls them while they are full of shows, on a screen as large as a phone's, and
 writes how many frames were lost to lists.txt. (android-motion.sh plays every animation, but starts
 without shows: empty lists always move smoothly.) Some test machines lose five times as many frames
 as others, so the last release is measured first, on the same machine. It fails when the new version
@@ -131,9 +131,9 @@ def swipe(direction):
 
 
 def lost_frames(steps):
-    """Swipes one after another: how many frames were drawn, and how many are missing in between."""
+    """Plays swipes one after another: how many frames were drawn, and how many are missing in between."""
     shell(f"dumpsys gfxinfo {PACKAGE} reset > /dev/null")
-    shell("; sleep 0.45; ".join(map(swipe, steps)) + "; sleep 0.8")
+    shell("; sleep 0.45; ".join(steps) + "; sleep 0.8")
     due = frame_times()
     gaps = [b - a for a, b in zip(due, due[1:])]
     return len(due), sum(max(0, round(gap / FRAME_MS) - 1) for gap in gaps if gap < STILL_MS)
@@ -149,14 +149,18 @@ def install(apk):
 
 
 def measure(version):
-    """The share of frames that is lost, for the first swipes after a start and for later ones."""
-    counts = {"first swipes": [], "back and forth": []}
+    """The share of frames that is lost, for swipes after a start, for later ones, and for scrolling."""
+    counts = {"first swipes": [], "back and forth": [], "scrolling": []}
     for _ in range(ROUNDS):
         launch(6)
-        first, again = counts.values()
-        first += [lost_frames((1, 1)), lost_frames((1, 1))]
+        first, again, scrolling = counts.values()
+        first += [lost_frames([swipe(1)] * 2), lost_frames([swipe(1)] * 2)]
         time.sleep(2.5)
-        again += [lost_frames(steps) for steps in ((-1, -1), (1, 1), (-1, -1), (-1, -1))]
+        again += [lost_frames([swipe(step)] * 2) for step in (-1, 1, -1, -1)]
+        # The second list is long.
+        shell(swipe(1))
+        time.sleep(1)
+        scrolling += [lost_frames([f"input swipe 360 {a} 360 {b} 120"]) for a, b in [(1200, 500)] * 4 + [(500, 1200)] * 3]
     shares = {}
     for name, runs in counts.items():
         drawn, lost = map(sum, zip(*runs))
