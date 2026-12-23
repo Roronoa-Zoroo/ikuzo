@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Usage: android-swipes.py <package> <output-dir> <home|list|flicks|cards|calendar|show>
+"""Usage: android-swipes.py <package> <output-dir> <home|list|flicks|cards|calendar|show|holds>
 
 Counts how many sideways swipes really change the tab, on Home, Calendar and a show's page. Thumbs do not
 draw straight lines: the swipes here are tilted, short, quick, or follow each other closely. Runs on
@@ -350,6 +350,59 @@ def stop_glides(*home):
     check("a tap only stops the glide", good, f"{stopped}/{STOPS}, {opened} opened something, {late} too late")
 
 
+def finger(action, x, y):
+    return f"input motionevent {action} {round(x)} {round(y)}"
+
+
+def drag(x, y, dx, dy):
+    """A finger that sets off slowly, as one that was held still does, and then moves 130 dp."""
+    parts = [0.02, 0.04, 0.06, 0.08, 0.1, 0.25, 0.4, 0.55, 0.7, 0.85, 1]
+    return [finger("MOVE", x + dx * 130 * DP * part, y + dy * 130 * DP * part) for part in parts]
+
+
+def hold_and_move(screen, tabs, home):
+    """A finger that comes to rest on the page and then moves on, without letting go, still moves it."""
+    x, y = WIDTH // 2, round(HEIGHT * 0.6)
+    ways = {"left": (-1, 0, 1), "right": (1, 0, -1), "up": (0, -1, 0), "down": (0, 1, 0)}
+    begins = {
+        "at rest": [finger("DOWN", x, y)],
+        "catching a glide": [glide, finger("DOWN", x, y)],
+        "after a scroll": [finger("DOWN", x, y + 100 * DP), *drag(x, y + 100 * DP, 0, -100 / 130)],
+    }
+    for begin, commands in begins.items():
+        for way, (dx, dy, change) in ways.items():
+            moved = 0
+            for _ in range(2):
+                go_to(tabs, home)
+                # Away from the top, so there is something to scroll both ways.
+                shell(glide)
+                time.sleep(1.5)
+                shell("; ".join(commands))
+                # Reading the screen takes a second or two: that is the hold.
+                before = places()
+                shell("; ".join([*drag(x, y, dx, dy), finger("UP", x + dx * 130 * DP, y + dy * 130 * DP)]))
+                time.sleep(SETTLE)
+                after = current(tabs)
+                moved += after == home + change and (change != 0 or places() != before)
+            check(f"{screen}: {begin}, held, {way}", moved == 2, f"{moved}/2")
+
+
+def test_holds():
+    """Fingers that stop on a page and move on, on a long list and on a show's page."""
+    shell(f"am start -W -a android.intent.action.VIEW -d ikuzo://calendar {PACKAGE}")
+    time.sleep(8)
+    for tab in (3, 4, 5, 4):
+        go_to(CALENDAR_TABS, tab)
+        time.sleep(1.5)
+    hold_and_move("calendar", CALENDAR_TABS, 4)
+    shell(f"am start -W -a android.intent.action.VIEW -d ikuzo://anime/anilist/21 {PACKAGE}")
+    time.sleep(10)
+    for tab in (0, 1, 2, 1):
+        go_to(SHOW_TABS, tab)
+        time.sleep(1.5)
+    hold_and_move("show", SHOW_TABS, 1)
+
+
 def test_show():
     """A show's page: a header that scrolls, rows that scroll sideways, a text field."""
     shell(f"am start -W -a android.intent.action.VIEW -d ikuzo://anime/anilist/21 {PACKAGE}")
@@ -386,6 +439,12 @@ def test_calendar():
         time.sleep(2)
     screenshot("calendar")
     stop_glides("Open menu")
+    # A list without tabs, which Android stops by itself.
+    shell(f"am start -W -a android.intent.action.VIEW -d ikuzo://browse/top {PACKAGE}")
+    time.sleep(8)
+    stop_glides("Browse")
+    shell("input keyevent KEYCODE_BACK")
+    time.sleep(SETTLE)
     go_to(CALENDAR_TABS, 4)
     run("calendar", CALENDAR_TABS, HEIGHT * 0.55)
     gliding = [(f"{glide};{swipe_command(d, 15, 170, 150, HEIGHT * 0.55)}", d) for d in (1, -1, 1, -1)]
@@ -396,6 +455,7 @@ TESTS = {
     "calendar": test_calendar,
     "cards": test_cards,
     "flicks": test_flicks,
+    "holds": test_holds,
     "home": test_home,
     "list": test_list,
     "show": test_show,

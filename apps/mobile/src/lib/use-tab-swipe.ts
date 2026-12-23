@@ -17,6 +17,9 @@ import { duration, easing, PAGE_SPRING } from "@/lib/motion";
 
 /** How far a finger moves before the direction it moves in is taken seriously (Android's touch slop). */
 const SLOP = 8;
+/** A finger that stays within this distance (dp) for this long has stopped: what it does next may be something else. */
+const STILL = 3;
+const PAUSE_MS = 120;
 /** A page let go of at this speed (dp per second) goes where it was thrown. */
 const FLICK_SPEED = 250;
 /** A page dragged this much of the screen aside, then let go of, moves on. */
@@ -62,6 +65,11 @@ export const useTabSwipe = ({ count, initial = 0, onSelect, onGrab }: TabSwipeOp
   const grabbedAt = useSharedValue(0);
   const touchX = useSharedValue(0);
   const touchY = useSharedValue(0);
+  /** Where the finger last was before it moved on, and since when. */
+  const restX = useSharedValue(0);
+  const restY = useSharedValue(0);
+  const restSince = useSharedValue(0);
+  const scrolling = useSharedValue(false);
 
   const gesture = usePanGesture({
     // In the browser preview the gesture would block scrolling (it resets touch-action to none).
@@ -102,20 +110,44 @@ export const useTabSwipe = ({ count, initial = 0, onSelect, onGrab }: TabSwipeOp
       if (event.numberOfTouches === 1 && touch !== undefined) {
         touchX.set(touch.absoluteX);
         touchY.set(touch.absoluteY);
+        restX.set(touch.absoluteX);
+        restY.set(touch.absoluteY);
+        restSince.set(performance.now());
+        scrolling.set(false);
       }
     },
     // Only the angle decides whether a drag is a swipe or a scroll. A fixed distance either way does
-    // not work: thumbs move in arcs, and a quick flick covers any distance in its first event.
+    // not work: thumbs move in arcs, and a quick flick covers any distance in its first event. A
+    // finger that scrolled, or drifted, and then stopped may still swipe: it starts afresh from there.
     onTouchesMove: (event) => {
       "worklet";
       const [touch] = event.allTouches;
       if (event.state === State.ACTIVE || touch === undefined) {
         return;
       }
-      const across = Math.abs(touch.absoluteX - touchX.value);
-      const along = Math.abs(touch.absoluteY - touchY.value);
-      if (event.numberOfTouches > 1 || (along > SLOP && along >= across)) {
+      if (event.numberOfTouches > 1) {
         GestureStateManager.fail(event.handlerTag);
+        return;
+      }
+      const { absoluteX: x, absoluteY: y } = touch;
+      if (Math.abs(x - restX.value) > STILL || Math.abs(y - restY.value) > STILL) {
+        const now = performance.now();
+        if (now - restSince.value > PAUSE_MS) {
+          touchX.set(restX.value);
+          touchY.set(restY.value);
+          scrolling.set(false);
+        }
+        restX.set(x);
+        restY.set(y);
+        restSince.set(now);
+      }
+      const across = Math.abs(x - touchX.value);
+      const along = Math.abs(y - touchY.value);
+      if (scrolling.value) {
+        return;
+      }
+      if (along > SLOP && along >= across) {
+        scrolling.set(true);
       } else if (across > SLOP) {
         GestureStateManager.activate(event.handlerTag);
       }

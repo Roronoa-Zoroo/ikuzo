@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { StyleSheet } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { GestureDetector, useNativeGesture } from "react-native-gesture-handler";
 import Animated, {
   scrollTo,
@@ -76,7 +76,6 @@ export const TabPage = ({ index, active, swipe, offsets, pinnedAt, minHeight, ch
       accessibilityElementsHidden={!active}
       animatedProps={slide.animatedProps}
       importantForAccessibility={active ? "auto" : "no-hide-descendants"}
-      onStartShouldSetResponderCapture={claimTouch}
       style={[styles.page, slide.style]}
     >
       <GestureDetector gesture={scroll}>
@@ -86,7 +85,7 @@ export const TabPage = ({ index, active, swipe, offsets, pinnedAt, minHeight, ch
           ref={ref}
           scrollEventThrottle={16}
         >
-          {children}
+          <View onStartShouldSetResponderCapture={claimTouch}>{children}</View>
         </Animated.ScrollView>
       </GestureDetector>
     </Animated.View>
