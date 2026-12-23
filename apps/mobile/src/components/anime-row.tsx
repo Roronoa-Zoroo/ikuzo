@@ -36,6 +36,12 @@ interface AnimeRowProps {
 const POSTER_WIDTH = 90;
 const POSTER_HEIGHT = 110;
 const TITLE_SIZE = 17;
+const CORNER = 10;
+/**
+ * The poster has round corners of its own. Cutting them off with the card (overflow: hidden) or
+ * giving the card a shadow makes Android draw every row in several steps, in every frame it moves.
+ */
+const POSTER_CORNERS = { borderBottomLeftRadius: CORNER, borderTopLeftRadius: CORNER } as const;
 
 const styles = StyleSheet.create({
   // Sizes are anYme's cardview_anime_main_optimized layout: 90×110 poster, 10dp corners, 5dp side
@@ -43,11 +49,9 @@ const styles = StyleSheet.create({
   body: { flex: 1, paddingBottom: 6, paddingLeft: 10, paddingRight: 4, paddingTop: 6 },
   card: {
     backgroundColor: colors.card,
-    borderRadius: 10,
-    elevation: 5,
+    borderRadius: CORNER,
     flexDirection: "row",
     marginHorizontal: 5,
-    overflow: "hidden",
   },
   away: { opacity: 0 },
   date: { color: colors.text, fontSize: 13, fontWeight: "700", marginTop: 1 },
@@ -57,8 +61,8 @@ const styles = StyleSheet.create({
   ratingStar: { color: colors.warning },
   more: { borderRadius: radius.pill, marginRight: -4, marginTop: -2, padding: 2 },
   // The poster fills the card's full height, however tall the text makes it.
-  poster: { backgroundColor: colors.surface, minHeight: POSTER_HEIGHT, width: POSTER_WIDTH },
-  posterImage: { ...StyleSheet.absoluteFill },
+  poster: { ...POSTER_CORNERS, backgroundColor: colors.surface, minHeight: POSTER_HEIGHT, width: POSTER_WIDTH },
+  posterImage: { ...StyleSheet.absoluteFill, ...POSTER_CORNERS },
   posterLabel: {
     backgroundColor: colors.overlay,
     borderRadius: radius.sm,

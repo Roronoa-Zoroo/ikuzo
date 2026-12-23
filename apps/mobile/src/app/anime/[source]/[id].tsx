@@ -228,7 +228,7 @@ const Detail = ({ anime, partial }: { anime: AnimeDetail; partial: boolean }) =>
   const arriving = useFlight(({ flight }) => flight?.key === show && flight.direction === "there");
   const arrived = useAfterTransition();
   const settled = arrived && !arriving;
-  const { draw, drawn } = useDrawnTabs(tabIndex, settled);
+  const { draw, drawn } = useDrawnTabs(tabIndex, { ready: settled });
 
   const select = (index: number) => {
     draw([index]);

@@ -2,7 +2,14 @@ import { useEffect, useState } from "react";
 import { Platform, useWindowDimensions } from "react-native";
 import { GestureStateManager, State, usePanGesture } from "react-native-gesture-handler";
 import type { PanGesture } from "react-native-gesture-handler";
-import { cancelAnimation, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
+import {
+  cancelAnimation,
+  useAnimatedProps,
+  useAnimatedStyle,
+  useSharedValue,
+  withSpring,
+  withTiming,
+} from "react-native-reanimated";
 import type { SharedValue } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 
@@ -137,27 +144,48 @@ export const useTabSwipe = ({ count, initial = 0, onSelect, onGrab }: TabSwipeOp
   return { departure, gesture, goTo, position, shown, width };
 };
 
+/** Moves one page of the swipe: give both to its Animated.View. */
+export const usePageSlide = (index: number, { position, width }: Pick<TabSwipe, "position" | "width">) => {
+  const style = useAnimatedStyle(() => ({ transform: [{ translateX: (index - position.value) * width }] }));
+  // While the pages move, Android slides a picture of each instead of drawing every row again for
+  // every frame. At rest it draws as usual, so scrolling does not have to renew the picture.
+  const animatedProps = useAnimatedProps(() => ({ renderToHardwareTextureAndroid: position.value % 1 !== 0 }));
+  return { animatedProps, style };
+};
+
 /** The tabs beside a new one are drawn once it has come to rest, so they do not slow it down. */
 const NEIGHBOURS_AFTER_MS = 400;
+/** The tabs further away follow one at a time, so a touch in between does not wait for all of them. */
+const NEXT_AFTER_MS = 200;
 
 /**
  * Which tabs are drawn: the one shown, those beside it, and every one seen before. A swipe then
- * always finds the next tab ready, instead of building it under the finger.
+ * always finds the next tab ready, instead of building it under the finger. With `count`, the number
+ * of tabs, all of them are drawn after a while: swiping on quickly does not get ahead of it.
  */
-export const useDrawnTabs = (index: number, ready = true) => {
+export const useDrawnTabs = (index: number, { ready = true, count = 0 }: { ready?: boolean; count?: number } = {}) => {
   const [drawn, setDrawn] = useState<ReadonlySet<number>>(() => new Set([index]));
   const draw = (wanted: number[]) => {
     setDrawn((current) => (wanted.every((tab) => current.has(tab)) ? current : new Set([...current, ...wanted])));
   };
   useEffect(() => {
-    const timer = ready
-      ? setTimeout(() => {
-          setDrawn((current) => new Set([...current, index - 1, index, index + 1]));
-        }, NEIGHBOURS_AFTER_MS)
-      : undefined;
-    return () => {
-      clearTimeout(timer);
+    if (!ready) {
+      return () => {
+        // Nothing was planned.
+      };
+    }
+    const add = (tabs: number[]) => () => {
+      setDrawn((current) => (tabs.every((tab) => current.has(tab)) ? current : new Set([...current, ...tabs])));
     };
-  }, [index, ready]);
+    const timers = [setTimeout(add([index - 1, index, index + 1]), NEIGHBOURS_AFTER_MS)];
+    for (let tab = 0; tab < count; tab += 1) {
+      timers.push(setTimeout(add([tab]), NEIGHBOURS_AFTER_MS + (tab + 1) * NEXT_AFTER_MS));
+    }
+    return () => {
+      for (const timer of timers) {
+        clearTimeout(timer);
+      }
+    };
+  }, [count, index, ready]);
   return { draw, drawn };
 };

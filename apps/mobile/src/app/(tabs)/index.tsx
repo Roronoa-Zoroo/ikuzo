@@ -197,6 +197,7 @@ const HomeScreen = () => {
         title="Home"
       />
       <PagerTabs
+        drawAll
         onChange={setTab}
         renderPage={(status) => (
           <StatusList
