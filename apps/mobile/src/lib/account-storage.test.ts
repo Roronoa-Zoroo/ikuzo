@@ -1,7 +1,7 @@
 import type { SyncOp } from "@ikuzo/anime/sync-queue";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-import { createAccountsStorage } from "./accounts-storage";
+import { createAccountStorage } from "./account-storage";
 
 vi.mock("./kv", () => ({ kv: {} }));
 
@@ -11,7 +11,6 @@ const op = (key: string, kind: SyncOp["kind"] = "save"): SyncOp => ({
   key,
   kind,
   title: key,
-  tracker: "anilist",
 });
 
 const setup = () => {
@@ -20,7 +19,7 @@ const setup = () => {
     await Promise.resolve();
     saved.set(name, text);
   });
-  const storage = createAccountsStorage<{ lastError?: string; queue: SyncOp[] }>({
+  const storage = createAccountStorage<{ lastError?: string; queue: SyncOp[] }>({
     getItem: async (name) => await Promise.resolve(saved.get(name) ?? null),
     removeItem: async (name) => {
       await Promise.resolve();

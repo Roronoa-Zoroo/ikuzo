@@ -62,7 +62,7 @@ Two kinds of data, two libraries.
 | --- | --- | --- | --- |
 | Your list, bookmarks, favourites, notes, settings | On the phone | TanStack DB | `lib/db.ts`, `lib/store.ts` |
 | Show pages, search, schedules | On AniList / MyAnimeList | TanStack Query | `lib/queries.ts` |
-| Accounts and the queue of changes to send | On the phone | zustand | `lib/accounts.ts` |
+| The MyAnimeList account and the queue of changes to send | On the phone | zustand | `lib/account.ts` |
 
 ### TanStack DB: collections
 
@@ -111,9 +111,11 @@ AniList allows about 30 requests a minute, so requests take turns (`createRateLi
 
 ### Sync
 
-`lib/sync.ts` sends your changes to AniList and MyAnimeList and pulls the account's list. The decisions (what a pull changes, what gets uploaded) are pure functions in `packages/anime/src/account-sync.ts` and `sync-queue.ts`, with unit tests beside them. Keeping them free of storage and network code is what makes them testable. `lib/sync.test.ts` tests the engine around them, with the storage and both services replaced.
+`lib/sync.ts` sends your changes to a connected MyAnimeList account and pulls its list. The decisions (what a pull changes, what gets uploaded) are pure functions in `packages/anime/src/account-sync.ts` and `sync-queue.ts`, with unit tests beside them. Keeping them free of storage and network code is what makes them testable. `lib/sync.test.ts` tests the engine around them, with the storage and MyAnimeList replaced.
 
-The queue is saved to the phone after every change, but not after every show sent (`lib/accounts-storage.ts`): copying a list of 1,000 shows would otherwise write the whole queue 1,000 times.
+The queue is saved to the phone after every change, but not after every show sent (`lib/account-storage.ts`): uploading a list of 1,000 shows would otherwise write the whole queue 1,000 times.
+
+Versions up to v0.1.74 could connect AniList too. `migrate` in `lib/account.ts` turns what they saved into the current shape; it runs once, because the saved `version` is then 1.
 
 ## Checks
 

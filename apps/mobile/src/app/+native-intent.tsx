@@ -1,6 +1,6 @@
 /**
- * Sign-in redirects (ikuzo://auth/anilist, ikuzo://auth/mal) are consumed by
- * expo-web-browser's auth session. If Android also hands one to the router,
+ * The sign-in redirect (ikuzo://auth/mal) is consumed by expo-web-browser's
+ * auth session. If Android also hands it to the router,
  * show Settings, where sign-in started, instead of an unmatched route.
  */
 export const redirectSystemPath = ({ path }: { path: string; initial: boolean }): string => {

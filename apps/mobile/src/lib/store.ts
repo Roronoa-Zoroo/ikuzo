@@ -438,7 +438,7 @@ const refreshSnapshots = (shows: AnimeSummary[]): void => {
 };
 
 /**
- * Makes the library match the main account's list (planned by planPull). Nothing is announced
+ * Makes the library match the account's list (planned by planPull). Nothing is announced
  * to sync: this is the account's own data. Notification switches and notes are kept.
  */
 const applyPull = async (plan: Pick<PullPlan, "inserts" | "updates" | "deletes">): Promise<void> => {

@@ -309,7 +309,5 @@ export const createMalAccount = (clientId: string, accessToken?: string): Tracke
         method: "PATCH",
       });
     },
-
-    tracker: "mal",
   };
 };

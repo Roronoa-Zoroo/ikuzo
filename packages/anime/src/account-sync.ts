@@ -5,7 +5,7 @@ import type { AnimeSummary, ExternalIds } from "./types";
  * Pure planning for "the account is the source of truth" sync, free of storage and network code
  * so it can be tested.
  *
- * - A pull makes the library equal the main account's list.
+ * - A pull makes the library equal the account's list.
  * - Changes made in Ikuzo that the account may not reflect yet (queued offline, or sent while the
  *   list was downloading) are laid over the downloaded list, so a sync never undoes them.
  * - Local-only details (notes, notification switches, when a show was added) are the app's to
@@ -96,41 +96,28 @@ const snapshotOf = (anime: AnimeSummary): string =>
 const sameIds = (a: ExternalIds, b: ExternalIds): boolean =>
   a.anidb === b.anidb && a.anilist === b.anilist && a.kitsu === b.kitsu && a.mal === b.mal;
 
-/** Finds shows by MyAnimeList or AniList id (the same show can have different keys). */
-export class ShowIndex<T> {
-  private readonly byMal = new Map<number, T>();
-  private readonly byAniList = new Map<number, T>();
-
-  add(ids: ExternalIds, value: T): void {
-    if (ids.mal !== undefined && !this.byMal.has(ids.mal)) {
-      this.byMal.set(ids.mal, value);
-    }
-    if (ids.anilist !== undefined && !this.byAniList.has(ids.anilist)) {
-      this.byAniList.set(ids.anilist, value);
+/** Finds shows by MyAnimeList id: the same show has another key when it was added from AniList. */
+const indexByMal = <T>(items: readonly T[], idsOf: (item: T) => ExternalIds): Map<number, T> => {
+  const index = new Map<number, T>();
+  for (const item of items) {
+    const { mal } = idsOf(item);
+    if (mal !== undefined && !index.has(mal)) {
+      index.set(mal, item);
     }
   }
+  return index;
+};
 
-  lookup(ids: ExternalIds): T | undefined {
-    return (
-      (ids.mal === undefined ? undefined : this.byMal.get(ids.mal)) ??
-      (ids.anilist === undefined ? undefined : this.byAniList.get(ids.anilist))
-    );
-  }
-}
+const find = <T>(index: ReadonlyMap<number, T>, { mal }: ExternalIds): T | undefined =>
+  mal === undefined ? undefined : index.get(mal);
 
 /** Pending changes by show: the last one for a show decides (a save after a removal re-adds it). */
 const indexPending = (pending: readonly PendingChange[]) => {
-  const byKey = new Map<string, PendingChange>();
-  const byIds = new ShowIndex<PendingChange>();
-  for (const item of pending) {
-    byKey.set(item.key, item);
-  }
-  for (const item of byKey.values()) {
-    byIds.add(item.ids, item);
-  }
+  const byKey = new Map(pending.map((item) => [item.key, item]));
+  const byMal = indexByMal([...byKey.values()], ({ ids }) => ids);
   return {
     forShow: (key: string | undefined, ids: ExternalIds): PendingChange | undefined =>
-      (key === undefined ? undefined : byKey.get(key)) ?? byIds.lookup(ids),
+      (key === undefined ? undefined : byKey.get(key)) ?? find(byMal, ids),
   };
 };
 
@@ -163,16 +150,13 @@ export const planPull = (
   pending: readonly PendingChange[],
   now: number
 ): PullPlan => {
-  const localIndex = new ShowIndex<SyncedEntry>();
-  for (const entry of local) {
-    localIndex.add(entry.anime.ids, entry);
-  }
+  const localByMal = indexByMal(local, ({ anime }) => anime.ids);
   const overlay = indexPending(pending);
   const plan: PullPlan = { deletes: [], inserts: [], updates: [] };
   const onAccount = new Set<string>();
 
   for (const item of remote) {
-    const current = localIndex.lookup(item.anime.ids);
+    const current = find(localByMal, item.anime.ids);
     const key = current?.key ?? entryKeyOf(item.anime);
     if (onAccount.has(key)) {
       // The same show twice in one list: the first one counts.
@@ -206,9 +190,6 @@ export const planPull = (
 
 /** Library shows that are not on the account: what "upload my list" would add. */
 export const planUpload = <T extends SyncedEntry>(local: readonly T[], remote: readonly RemoteEntry[]): T[] => {
-  const onAccount = new ShowIndex<true>();
-  for (const item of remote) {
-    onAccount.add(item.anime.ids, true);
-  }
-  return local.filter((entry) => onAccount.lookup(entry.anime.ids) === undefined);
+  const onAccount = indexByMal(remote, ({ anime }) => anime.ids);
+  return local.filter((entry) => find(onAccount, entry.anime.ids) === undefined);
 };

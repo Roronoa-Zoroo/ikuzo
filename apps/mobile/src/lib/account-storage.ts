@@ -26,13 +26,13 @@ const onlySent = (before: Saved, after: Saved): boolean => {
 };
 
 /**
- * Saves the accounts (and the queue of changes) as one piece of text. Copying a long list to an
+ * Saves the account (and the queue of changes) as one piece of text. Uploading a long list to the
  * account sends its shows one by one, and writing the whole queue again after each would add up to
  * hundreds of megabytes. A show that was sent may therefore stay in the saved copy for a few
  * seconds: if the app is closed right then, it is sent once more, which changes nothing. Everything
  * else is saved at once.
  */
-export const createAccountsStorage = <S extends Saved>(
+export const createAccountStorage = <S extends Saved>(
   store: Pick<typeof kv, "getItem" | "removeItem" | "setItem"> = kv
 ): PersistStorage<S> & { saveNow: () => void } => {
   let latest: { name: string; value: StorageValue<S> } | undefined;

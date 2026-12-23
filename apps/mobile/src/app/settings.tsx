@@ -1,4 +1,3 @@
-import { TRACKER_LABELS } from "@ikuzo/anime/trackers";
 import { SOURCE_LABELS, SOURCES } from "@ikuzo/anime/types";
 import * as Clipboard from "expo-clipboard";
 import Constants from "expo-constants";
@@ -6,7 +5,7 @@ import { router } from "expo-router";
 import { useEffect, useState } from "react";
 import { Alert, ScrollView, StyleSheet, Switch, View } from "react-native";
 
-import { AccountsSection } from "@/components/accounts-section";
+import { AccountSection } from "@/components/account-section";
 import { ChipRow } from "@/components/chips";
 import type { ChipOption } from "@/components/chips";
 import { Header } from "@/components/header";
@@ -14,7 +13,7 @@ import { Section } from "@/components/section";
 import { AppText } from "@/components/text";
 import { showToast } from "@/components/toast";
 import { Touchable } from "@/components/touchable";
-import { mainTracker, useAccounts } from "@/lib/accounts";
+import { useAccount } from "@/lib/account";
 import { createBackup, parseBackup, previewRestore, restoreBackup, undoableRestoreAt, undoRestore } from "@/lib/backup";
 import type { ParsedBackup, RestoreMode, RestorePreview } from "@/lib/backup";
 import { pickBackupFile, shareBackupFile } from "@/lib/backup-file";
@@ -213,7 +212,7 @@ const UndoRestoreButton = () => {
       onPress={() => {
         Alert.alert(
           "Undo last restore?",
-          `Your list goes back to exactly how it was before ${when} (the last restore or switch to an account's list). Changes made since then are lost.`,
+          `Your list goes back to exactly how it was before ${when} (the last restore or switch to your account's list). Changes made since then are lost.`,
           [
             { style: "cancel", text: "Cancel" },
             {
@@ -232,18 +231,16 @@ const UndoRestoreButton = () => {
 
 /**
  * With an account connected the list belongs to it, so restoring a phone backup (or undoing a
- * list replacement) is only offered without accounts: otherwise the next sync would undo it.
+ * list replacement) is only offered without one: otherwise the next sync would undo it.
  */
 const BackupSection = () => {
-  const main = useAccounts((state) =>
-    state.profiles.anilist === undefined && state.profiles.mal === undefined ? undefined : mainTracker()
-  );
+  const connected = useAccount((state) => state.profile !== undefined);
   return (
     <Section title="Backup">
       <AppText variant="caption">
-        {main === undefined
-          ? "Your list lives only on this phone. Export it now and then, or before switching phones. Backups also keep your notes, bookmarks and favourites."
-          : `Your list lives on ${TRACKER_LABELS[main]}. Backups keep your notes, bookmarks and favourites too. To restore a list from a backup, disconnect your accounts first.`}
+        {connected
+          ? "Your list lives on MyAnimeList. Backups keep your notes, bookmarks and favourites too. To restore a list from a backup, disconnect your account first."
+          : "Your list lives only on this phone. Export it now and then, or before switching phones. Backups also keep your notes, bookmarks and favourites."}
       </AppText>
       <Button
         label="Export backup file"
@@ -251,7 +248,7 @@ const BackupSection = () => {
           void exportBackup();
         }}
       />
-      {main === undefined ? (
+      {connected ? null : (
         <>
           <Button
             label="Restore from file"
@@ -269,7 +266,7 @@ const BackupSection = () => {
           />
           <UndoRestoreButton />
         </>
-      ) : null}
+      )}
     </Section>
   );
 };
@@ -322,7 +319,7 @@ const SettingsScreen = () => {
         title="Settings"
       />
       <ScrollView contentContainerStyle={styles.content}>
-        <AccountsSection />
+        <AccountSection />
 
         <Section title="Data">
           <View style={styles.stack}>

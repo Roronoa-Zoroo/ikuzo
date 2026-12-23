@@ -25,18 +25,18 @@ These are test builds, signed with a debug key. There is no iOS download yet; yo
 - **Backup:** export your library as JSON and restore it on another phone
 - **Smooth and quick:** pages open from the card you tapped and from saved copies while the rest loads, and swipes and animations keep moving while data arrives
 
-## Sync with AniList and MyAnimeList
+## Sync with MyAnimeList
 
-In **Settings → Accounts** you can connect AniList, MyAnimeList or both:
+In **Settings → Account** you can connect your MyAnimeList account. It then owns your list: Ikuzo shows it and edits it (status, progress, score).
 
-- **The first account owns your list:** Ikuzo shows it and edits it (status, progress, score). If your phone already has a list, you choose: upload the shows the account does not have, or use the account's list.
-- **A second account** receives a copy of every change and is never read back.
-- **Your changes go out automatically:** +1, status, score and deletions are sent to every connected account within a couple of seconds.
+- **Your phone already has a list?** You choose: upload the shows your account does not have, or use the account's list.
+- **Your changes go out automatically:** +1, status, score and deletions are sent within a couple of seconds.
 - **Offline:** changes wait in a queue and are sent when the connection is back, the app is opened again or you pull to refresh.
 - **Expired sign-in:** changes stay queued until you tap **Reconnect**. Nothing is lost.
-- **Changes made on the websites** come in when the app starts, when you return to it after a while, or when you pull to refresh Home. That includes removals; if a sync would remove many shows at once, Ikuzo asks first.
+- **Shows MyAnimeList does not have yet** (often just announced) stay on your phone, and are added to your account once it has them.
+- **Changes made on the website** come in when the app starts, when you return to it after a while, or when you pull to refresh Home. That includes removals; if a sync would remove many shows at once, Ikuzo asks first.
 
-Sign-in uses each service's OAuth flow for apps: the implicit grant on AniList and PKCE on MyAnimeList. No client secret is involved, and tokens are kept in the Android Keystore or iOS Keychain. Sign-in needs a development or release build; Expo Go cannot open the `ikuzo://` sign-in links.
+Sign-in uses MyAnimeList's OAuth flow for apps (PKCE). No client secret is involved, and the token is kept in the Android Keystore or iOS Keychain. Sign-in needs a development or release build; Expo Go cannot open the `ikuzo://` sign-in link.
 
 ## Data sources
 
@@ -47,7 +47,7 @@ Sign-in uses each service's OAuth flow for apps: the implicit grant on AniList a
 | AniDB (optional) | Episode titles and air dates |
 | [ARM](https://arm.haglund.dev) | Matching the same show across AniList, MyAnimeList and AniDB |
 
-You choose AniList or MyAnimeList for browsing in the side menu. Without an account your list lives on the phone (SQLite through TanStack DB). Connect AniList or MyAnimeList and that account owns the list: Ikuzo shows it, edits go straight to it (queued while offline), and a second connected account receives a copy of every change. Removals wait 10 seconds so they can be undone, large batches of removals wait for your OK, and notes, bookmarks and favourites stay on the phone and in backups.
+You choose AniList or MyAnimeList for browsing in the side menu. Neither needs an account. Your list lives on the phone (SQLite through TanStack DB). Connect a MyAnimeList account and it owns the list: Ikuzo shows it, and edits go straight to it (queued while offline). Removals wait 10 seconds so they can be undone, large batches of removals wait for your OK, and notes, bookmarks and favourites stay on the phone and in backups.
 
 ### Enabling AniDB
 

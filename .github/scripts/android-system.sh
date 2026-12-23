@@ -85,7 +85,7 @@ rm "$OUT/backup.tar"
 adb shell ls "/data/data/$PACKAGE/files/SQLite" | tee "$OUT/databases.txt"
 grep -q "ikuzo-pages.db" "$OUT/databases.txt" || fail "Pages are not saved for offline use."
 grep -q "SQLite/ikuzo-library.db" "$OUT/backup-files.txt" || fail "Android's backup leaves out the list."
-grep -q "SQLite/ExpoSQLiteStorage" "$OUT/backup-files.txt" || fail "Android's backup leaves out the accounts."
+grep -q "SQLite/ExpoSQLiteStorage" "$OUT/backup-files.txt" || fail "Android's backup leaves out the account."
 if grep -qE "ikuzo-pages|SecureStore" "$OUT/backup-files.txt"; then
   fail "Android's backup includes sign-ins or saved pages."
 fi

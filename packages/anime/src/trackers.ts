@@ -1,15 +1,5 @@
 import type { AnimeSummary } from "./types";
 
-/** Services Ikuzo can sign in to and keep a list in sync with. */
-export type TrackerId = "anilist" | "mal";
-
-export const TRACKERS: readonly TrackerId[] = ["anilist", "mal"] as const;
-
-export const TRACKER_LABELS: Record<TrackerId, string> = {
-  anilist: "AniList",
-  mal: "MyAnimeList",
-};
-
 export type ListStatus = "watching" | "planned" | "onHold" | "completed" | "dropped";
 
 export interface ListUpdate {
@@ -19,7 +9,7 @@ export interface ListUpdate {
   score: number;
 }
 
-/** Only the fields that changed: services keep whatever is not sent (an AniList 85/100 score, a rewatch). */
+/** Only the fields that changed: the service keeps whatever is not sent (a rewatch, tags). */
 export type ListChange = Partial<ListUpdate>;
 
 export interface RemoteEntry extends ListUpdate {
@@ -43,7 +33,6 @@ export interface TrackerSession {
 
 /** What a signed-in (or public, read-only) list connection can do. */
 export interface TrackerAccount {
-  tracker: TrackerId;
   profile: () => Promise<TrackerProfile>;
   /** The whole anime list. Without a session only public lists of `userName` can be read. */
   list: (userName?: string) => Promise<RemoteEntry[]>;

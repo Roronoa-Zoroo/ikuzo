@@ -13,7 +13,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { FlightHost } from "@/components/flight-host";
 import { loadIconFont } from "@/components/material-icon";
 import { showToast, ToastHost } from "@/components/toast";
-import { saveAccountsNow, useAccounts } from "@/lib/accounts";
+import { saveAccountNow, useAccount } from "@/lib/account";
 import { whenLibraryReady } from "@/lib/db";
 import { openAnime } from "@/lib/nav";
 import { handleNotificationTaps, setupNotifications, syncReminders } from "@/lib/notifications";
@@ -87,24 +87,24 @@ const NotificationTaps = () => {
   return null;
 };
 
-/** Two-way sync with connected AniList / MyAnimeList accounts. */
-const TrackerSync = () => {
+/** Two-way sync with a connected MyAnimeList account. */
+const AccountSync = () => {
   useEffect(() => {
     const stopWatcher = startSyncWatcher();
     let cancelled = false;
     const start = async () => {
-      // The accounts store must be loaded before its queue and sign-ins are read.
-      if (!useAccounts.persist.hasHydrated()) {
+      // The account store must be loaded before its queue and sign-in are read.
+      if (!useAccount.persist.hasHydrated()) {
         // oxlint-disable-next-line promise/avoid-new
         await new Promise<void>((resolve) => {
-          const unsubscribe = useAccounts.persist.onFinishHydration(() => {
+          const unsubscribe = useAccount.persist.onFinishHydration(() => {
             unsubscribe();
             resolve();
           });
         });
       }
       if (!cancelled) {
-        // Errors are recorded in the accounts store and shown in Settings.
+        // Errors are recorded in the account store and shown in Settings.
         await pullQuietly();
       }
     };
@@ -114,7 +114,7 @@ const TrackerSync = () => {
         syncOnForeground();
       } else {
         // The app may be closed from here on.
-        saveAccountsNow();
+        saveAccountNow();
       }
     });
     const stopWaitingForNetwork = onlineManager.subscribe((online) => {
@@ -228,7 +228,7 @@ const RootLayout = () => {
         {state === "ready" ? (
           <>
             <ReminderSync />
-            <TrackerSync />
+            <AccountSync />
             <NotificationTaps />
           </>
         ) : null}

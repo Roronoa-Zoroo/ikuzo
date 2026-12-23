@@ -4,7 +4,7 @@ import { Alert } from "react-native";
 
 import { showToast } from "@/components/toast";
 
-import { connectedTrackers } from "./accounts";
+import { isConnected } from "./account";
 import type { LibraryEntry } from "./library-types";
 import { allowOnTimeReminders, canRemindOnTime, ensurePermission } from "./notifications";
 import { entryKeyFor, findEntry, getEntry, library } from "./store";
@@ -79,11 +79,10 @@ const removeWithUndo = (entry: LibraryEntry): void => {
 
 /**
  * Asks before removing a show from the list. After a short delay that Undo can cancel, it is
- * also removed on the connected AniList / MyAnimeList accounts. Notes about it are kept.
+ * also removed from a connected MyAnimeList account. Notes about it are kept.
  */
 export const confirmRemove = (entry: LibraryEntry, title: string, onRemoved?: () => void): void => {
-  const synced = connectedTrackers().length > 0;
-  const details = synced ? "It is also removed from your connected accounts." : undefined;
+  const details = isConnected() ? "It is also removed from your MyAnimeList list." : undefined;
   Alert.alert(`Remove ${title}?`, details, [
     { style: "cancel", text: "Cancel" },
     {

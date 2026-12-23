@@ -1,21 +1,27 @@
-import type { TrackerId, TrackerSession } from "@ikuzo/anime/trackers";
+import type { TrackerSession } from "@ikuzo/anime/trackers";
 
 import { parseSession } from "./session";
 
-/** Browsers have no keychain; the web build keeps tokens in localStorage. */
-const keyFor = (tracker: TrackerId): string => `ikuzo.session.${tracker}`;
+/** Browsers have no keychain; the web build keeps the token in localStorage. */
+const KEY = "ikuzo.session.mal";
+const ANILIST_KEY = "ikuzo.session.anilist";
 
-export const getSession = async (tracker: TrackerId): Promise<TrackerSession | undefined> => {
+export const getSession = async (): Promise<TrackerSession | undefined> => {
   await Promise.resolve();
-  return parseSession(globalThis.localStorage.getItem(keyFor(tracker)));
+  return parseSession(globalThis.localStorage.getItem(KEY));
 };
 
-export const setSession = async (tracker: TrackerId, session: TrackerSession): Promise<void> => {
+export const setSession = async (session: TrackerSession): Promise<void> => {
   await Promise.resolve();
-  globalThis.localStorage.setItem(keyFor(tracker), JSON.stringify(session));
+  globalThis.localStorage.setItem(KEY, JSON.stringify(session));
 };
 
-export const clearSession = async (tracker: TrackerId): Promise<void> => {
+export const clearSession = async (): Promise<void> => {
   await Promise.resolve();
-  globalThis.localStorage.removeItem(keyFor(tracker));
+  globalThis.localStorage.removeItem(KEY);
+};
+
+export const forgetAniListSession = async (): Promise<void> => {
+  await Promise.resolve();
+  globalThis.localStorage.removeItem(ANILIST_KEY);
 };

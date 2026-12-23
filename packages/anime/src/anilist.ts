@@ -1,5 +1,3 @@
-import { AuthError } from "./auth-error";
-import { HttpError } from "./errors";
 import { createRateLimiter, fetchWithRetry, readJson } from "./http";
 import type { RequestOptions } from "./http";
 import type {
@@ -21,7 +19,6 @@ const ENDPOINT = "https://graphql.anilist.co";
 /** AniList allows 90 requests/minute (temporarily 30 when degraded). */
 const REQUEST_INTERVAL_MS = 700;
 const PER_PAGE = 25;
-const INVALID_TOKEN = /invalid token|unauthorized/iu;
 const MS_PER_SECOND = 1000;
 const SECONDS_PER_DAY = 86_400;
 const DAYS_PER_WEEK = 7;
@@ -47,7 +44,7 @@ const EXTRA_BLANK_LINES = /\n{3,}/gu;
 
 // ── GraphQL ───────────────────────────────────────────────────────────────
 
-export const SUMMARY_FIELDS = `
+const SUMMARY_FIELDS = `
   id idMal isAdult
   title { romaji english native }
   synonyms
@@ -116,7 +113,7 @@ interface FuzzyDate {
   day?: number | null;
 }
 
-export interface AniListMedia {
+interface AniListMedia {
   id: number;
   idMal?: number | null;
   isAdult?: boolean;
@@ -258,7 +255,7 @@ const toTitle = (media: AniListMedia): string =>
 const toImage = (media: AniListMedia): string | undefined =>
   media.coverImage?.extraLarge ?? media.coverImage?.large ?? undefined;
 
-export const toSummary = (media: AniListMedia): AnimeSummary => ({
+const toSummary = (media: AniListMedia): AnimeSummary => ({
   airedFrom: toDate(media.startDate),
   airedTo: toDate(media.endDate),
   banner: media.bannerImage ?? undefined,
@@ -381,32 +378,18 @@ const toCast = (media: AniListCast): CharacterRole[] => {
 const limit = createRateLimiter(REQUEST_INTERVAL_MS);
 
 /** Runs a GraphQL document against AniList, optionally as the signed-in user. */
-export const aniListRequest = async <T>(
+const aniListRequest = async <T>(
   document: string,
   variables: Record<string, unknown>,
-  token?: string,
   options?: RequestOptions
 ): Promise<T> =>
   await limit(async () => {
-    const headers: Record<string, string> = { Accept: "application/json", "Content-Type": "application/json" };
-    if (token !== undefined) {
-      headers.Authorization = `Bearer ${token}`;
-    }
-    let response: Response;
-    try {
-      response = await fetchWithRetry(ENDPOINT, {
-        body: JSON.stringify({ query: document, variables }),
-        headers,
-        method: "POST",
-        signal: options?.signal,
-      });
-    } catch (error) {
-      // AniList answers 400 "Invalid token" (not 401) for expired or revoked tokens.
-      if (token !== undefined && error instanceof HttpError && INVALID_TOKEN.test(error.body)) {
-        throw new AuthError("AniList");
-      }
-      throw error;
-    }
+    const response = await fetchWithRetry(ENDPOINT, {
+      body: JSON.stringify({ query: document, variables }),
+      headers: { Accept: "application/json", "Content-Type": "application/json" },
+      method: "POST",
+      signal: options?.signal,
+    });
     const body = await readJson<{ data?: T | null; errors?: { message: string }[] }>(response);
     if (body.data === undefined || body.data === null) {
       throw new Error(body.errors?.[0]?.message ?? "AniList request failed");
@@ -522,9 +505,6 @@ export type AniListClient = AnimeProvider & {
 /** Most ids per batch request (AniList pages hold up to 50 items). */
 const BATCH_SIZE = PER_PAGE * 2;
 
-const query = async <T>(document: string, variables: Record<string, unknown>, options?: RequestOptions): Promise<T> =>
-  await aniListRequest<T>(document, variables, undefined, options);
-
 const toPaged = (data: AniListPage): Paged<AnimeSummary> => ({
   hasNextPage: data.pageInfo.hasNextPage,
   items: data.media.map(toSummary),
@@ -533,7 +513,7 @@ const toPaged = (data: AniListPage): Paged<AnimeSummary> => ({
 
 const single = async (variables: ListVariables, options?: RequestOptions): Promise<AniListPage> => {
   const numbered = Object.fromEntries(Object.entries(variables).map(([name, value]) => [`${name}0`, value]));
-  const data = await query<{ list0: AniListPage }>(listsQuery(1), numbered, options);
+  const data = await aniListRequest<{ list0: AniListPage }>(listsQuery(1), numbered, options);
   return data.list0;
 };
 
@@ -571,13 +551,17 @@ export const createAniListProvider = (): AniListClient => ({
   },
 
   async genres() {
-    const data = await query<{ GenreCollection: string[] }>("{ GenreCollection }", {});
+    const data = await aniListRequest<{ GenreCollection: string[] }>("{ GenreCollection }", {});
     return data.GenreCollection.filter((genre) => genre !== "Hentai");
   },
 
   async getAnime(id, options) {
     // A show page is what someone just opened: ahead of everything else that waits.
-    const data = await query<{ Media: AniListDetail }>(DETAIL_QUERY, { id }, { priority: "first", ...options });
+    const data = await aniListRequest<{ Media: AniListDetail }>(
+      DETAIL_QUERY,
+      { id },
+      { priority: "first", ...options }
+    );
     return toDetail(data.Media);
   },
 
@@ -585,7 +569,7 @@ export const createAniListProvider = (): AniListClient => ({
     if (ids.length === 0) {
       return [];
     }
-    const data = await query<{ Page: { media: AniListDetail[] } }>(
+    const data = await aniListRequest<{ Page: { media: AniListDetail[] } }>(
       DETAILS_QUERY,
       { ids, perPage: ids.length },
       options
@@ -594,7 +578,7 @@ export const createAniListProvider = (): AniListClient => ({
   },
 
   async getCharacter(id) {
-    const data = await query<{
+    const data = await aniListRequest<{
       Character: {
         id: number;
         siteUrl: string;
@@ -645,7 +629,7 @@ export const createAniListProvider = (): AniListClient => ({
   },
 
   async castByMalId(malId, options) {
-    const data = await query<{ Media: AniListCast }>(
+    const data = await aniListRequest<{ Media: AniListCast }>(
       `query ($idMal: Int) { Media(idMal: $idMal, type: ANIME) { ${CAST_FIELDS} } }`,
       { idMal: malId },
       options
@@ -654,7 +638,7 @@ export const createAniListProvider = (): AniListClient => ({
   },
 
   async getCharacters(id, options) {
-    const data = await query<{ Media: AniListCast }>(
+    const data = await aniListRequest<{ Media: AniListCast }>(
       `query ($id: Int) { Media(id: $id) { ${CAST_FIELDS} } }`,
       { id },
       options
@@ -667,7 +651,7 @@ export const createAniListProvider = (): AniListClient => ({
     let streaming: { title?: string | null }[] = [];
     for (let schedulePage = 1; schedulePage <= SCHEDULE_PAGE_LIMIT; schedulePage += 1) {
       // oxlint-disable-next-line no-await-in-loop
-      const data = await query<EpisodePage>(
+      const data = await aniListRequest<EpisodePage>(
         `query ($id: Int, $page: Int) { Media(id: $id) { streamingEpisodes { title }
             airingSchedule(page: $page, perPage: 50) { pageInfo { hasNextPage } nodes { episode airingAt } } } }`,
         { id, page: schedulePage }
@@ -686,7 +670,7 @@ export const createAniListProvider = (): AniListClient => ({
   },
 
   async getRecommendations(id, options) {
-    const data = await query<{
+    const data = await aniListRequest<{
       Media: { recommendations: { nodes: { mediaRecommendation: AniListMedia | null }[] } };
     }>(
       `query ($id: Int) { Media(id: $id) { recommendations(sort: RATING_DESC, perPage: 25) { nodes {
@@ -701,7 +685,7 @@ export const createAniListProvider = (): AniListClient => ({
   },
 
   async getReviews(id, pageNumber = 1, options = {}) {
-    const data = await query<{
+    const data = await aniListRequest<{
       Media: {
         reviews: {
           pageInfo: { hasNextPage: boolean };
@@ -740,7 +724,7 @@ export const createAniListProvider = (): AniListClient => ({
   },
 
   async getStats(id, options) {
-    const data = await query<{
+    const data = await aniListRequest<{
       Media: {
         stats: {
           statusDistribution: { status: string; amount: number }[];
@@ -785,7 +769,7 @@ export const createAniListProvider = (): AniListClient => ({
     const items = new Map<number, AnimeSummary>();
     for (let pageNumber = 1; ; pageNumber += 1) {
       // oxlint-disable-next-line no-await-in-loop
-      const data = await query<{
+      const data = await aniListRequest<{
         Page: {
           pageInfo: { hasNextPage: boolean };
           airingSchedules: { episode: number; airingAt: number; media: AniListMedia }[];

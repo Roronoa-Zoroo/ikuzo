@@ -9,7 +9,6 @@ const op = (overrides: Partial<SyncOp> = {}): SyncOp => ({
   key: "anilist:1",
   kind: "save",
   title: "Show",
-  tracker: "anilist",
   ...overrides,
 });
 
@@ -25,7 +24,7 @@ describe("mergeOp", () => {
   });
 
   it("lets Undo replace a pending removal", () => {
-    const merged = mergeOp(op({ held: "bulk-remove", kind: "remove" }), op({ at: 2, change: { progress: 3 } }));
+    const merged = mergeOp(op({ held: true, kind: "remove" }), op({ at: 2, change: { progress: 3 } }));
     expect(merged).toMatchObject({ kind: "save" });
     expect(merged.held).toBeUndefined();
   });
@@ -36,8 +35,8 @@ describe("mergeOp", () => {
 });
 
 describe("enqueueOps", () => {
-  it("keeps one op per show and service", () => {
-    const queue = enqueueOps([op()], [op({ at: 2 }), op({ at: 3, tracker: "mal" })]);
+  it("keeps one op per show", () => {
+    const queue = enqueueOps([op()], [op({ at: 2 }), op({ at: 3, key: "anilist:2" })]);
     expect(queue).toHaveLength(2);
   });
 
@@ -56,8 +55,8 @@ describe("holdBulkRemovals", () => {
     expect(holdBulkRemovals(removals(5), 5).every((item) => item.held === undefined)).toBe(true);
   });
 
-  it("holds many removals for one service", () => {
-    expect(holdBulkRemovals(removals(6), 5).every((item) => item.held === "bulk-remove")).toBe(true);
+  it("holds many removals", () => {
+    expect(holdBulkRemovals(removals(6), 5).every((item) => item.held === true)).toBe(true);
   });
 
   it("does not hold removals the user approved", () => {
