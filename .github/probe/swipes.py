@@ -75,8 +75,7 @@ def seed(db):
 
 
 def variant(name):
-    value = "hw,flat,late,early" if name == "all" else name
-    return lambda db: db.execute("REPLACE INTO storage VALUES ('ikuzo-probe', ?)", [value])
+    return lambda db: db.execute("REPLACE INTO storage VALUES ('ikuzo-probe', ?)", [name])
 
 
 NAMES = ["Flags", "FrameTimelineVsyncId", "IntendedVsync", "Vsync", "InputEventId", "HandleInputStart", "AnimationStart",
@@ -98,6 +97,8 @@ def frames():
 
 def summary(rows):
     """Frames drawn, frames the screen had to do without, and where the time went (ms)."""
+    stages = ("IntendedVsync", "AnimationStart", "PerformTraversalsStart", "DrawStart", "SyncQueued", "SyncStart", "IssueDrawCommandsStart", "FrameCompleted")
+    rows = [r for r in rows if all(r[a] <= r[b] < r["IntendedVsync"] + 10**10 for a, b in zip(stages, stages[1:]))]
     rows = sorted(rows, key=lambda r: r["IntendedVsync"])
     missed = 0
     longest = 0
@@ -145,8 +146,34 @@ for step in (1, 1, 1, 1, -1, -1, -1, -1):
     time.sleep(3)
 subprocess.run(f"adb exec-out screencap -p > {OUT}/home.png", shell=True, check=False)
 results = {}
+taps = {}
+
+
+def on_screen(text):
+    shell("uiautomator dump /sdcard/ui.xml > /dev/null 2>&1")
+    return f'"{text}"' in adb("exec-out", "cat /sdcard/ui.xml")
+
+
+def tap_after_swipe():
+    """Presses a card a moment after a swipe: its show has to open."""
+    good = 0
+    for step in (1, -1, 1, -1):
+        shell(f"{swipe(step, WIDTH, Y)}; sleep 0.2; input swipe 400 {Y} 402 {Y + 2} 60")
+        time.sleep(2.5)
+        if on_screen("OPTIONS"):
+            good += 1
+        shell("input keyevent KEYCODE_BACK")
+        time.sleep(1.5)
+    return good
+
+
+installed = "new"
 for turn in range(ROUNDS):
     for name in VARIANTS:
+        wanted = "old" if name == "old" else "new"
+        if wanted != installed:
+            print(adb("install", "-r", "-d", f"apk/{wanted}.apk").strip(), flush=True)
+            installed = wanted
         edit(variant(name))
         launch()
         time.sleep(6)
@@ -156,12 +183,16 @@ for turn in range(ROUNDS):
         results.setdefault(name, {"first": [], "again": []})
         results[name]["first"] += first
         results[name]["again"] += again
+        if turn == 0:
+            subprocess.run(f"adb exec-out screencap -p > {OUT}/{name}.png", shell=True, check=False)
+            taps[name] = tap_after_swipe()
 lines = []
 for name, parts in results.items():
     for part, runs in parts.items():
         mean = {k: sum(r[k] for r in runs) / len(runs) for k in runs[0]}
         lines.append(f"{name:12} {part:6} " + "  ".join(f"{k} {v:5.1f}" for k, v in mean.items()))
 subprocess.run(f"adb exec-out screencap -p > {OUT}/end.png", shell=True, check=False)
+lines.append(f"taps right after a swipe that opened the show, of 4: {taps}")
 text = "\n".join(lines)
 print(text)
 with open(f"{OUT}/probe.txt", "w", encoding="utf-8") as file:
