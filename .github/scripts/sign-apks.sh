@@ -26,9 +26,10 @@ printf %s "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEYS/ikuzo.jks"
 OLD=(--ks "$OLD_KEYSTORE" --ks-key-alias androiddebugkey --ks-pass pass:android)
 NEW=(--ks "$KEYS/ikuzo.jks" --ks-key-alias ikuzo --ks-pass env:ANDROID_KEYSTORE_PASSWORD)
 
-# The old key may be updated from, and nothing else.
+# What the old key keeps: an app signed with it may be updated, and the update may take over the
+# permission that app declared (AndroidX adds one). It can never replace the new key again.
 "$TOOLS/apksigner" rotate --out "$KEYS/lineage" \
-  --old-signer "${OLD[@]}" --set-installed-data true --set-shared-uid false --set-permission false \
+  --old-signer "${OLD[@]}" --set-installed-data true --set-shared-uid false --set-permission true \
   --set-rollback false --set-auth false \
   --new-signer "${NEW[@]}"
 

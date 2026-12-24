@@ -54,3 +54,4 @@ expect("new key installs on a phone without Ikuzo", install(NEW))
 launch(PACKAGE, 12)
 expect("it runs", shell(f"pidof {PACKAGE}").strip() != "")
 sys.exit(1 if problems else 0)
+# second try
