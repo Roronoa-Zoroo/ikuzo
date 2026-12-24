@@ -5,8 +5,8 @@ Swipes between Home's lists and scrolls them while they are full of shows, on a 
 writes how many frames were lost to lists.txt. (android-motion.sh plays every animation, but starts
 without shows: empty lists always move smoothly.) Some test machines lose five times as many frames
 as others, so the last release is measured first, on the same machine. It fails when the new version
-loses clearly more, when updating from that release loses the lists, or when a tap right after a
-swipe does nothing.
+loses clearly more, when it does not install over that release or loses the lists then, or when a tap
+right after a swipe does nothing.
 """
 
 import subprocess
@@ -57,7 +57,12 @@ def on_screen(text):
 
 
 def install(apk):
-    print(apk, adb("install", "-r", apk).strip(), flush=True)
+    done = subprocess.run(["adb", "install", "-r", apk], capture_output=True, text=True, check=False)
+    print(apk, done.stdout.strip(), done.stderr.strip(), flush=True)
+    if done.returncode != 0:
+        # Android refuses an update that is signed with another key, for one.
+        print(f"::error::{apk} does not install")
+        sys.exit(1)
 
 
 def measure(version):

@@ -128,4 +128,4 @@ pnpm --filter mobile export     # bundle the app the way a release build does
 cd apps/mobile && npx expo-doctor
 ```
 
-CI (`.github/workflows/android-apk.yml`) runs these, builds one APK per CPU architecture (`apps/mobile/plugins/with-abi-splits.ts`), launches the x86_64 one on an emulator and fails if it crashes. It then plays the animations and records them, with frame times (see [motion.md](motion.md)).
+CI (`.github/workflows/android-apk.yml`) runs these, builds one APK per CPU architecture (`apps/mobile/plugins/with-abi-splits.ts`), signs them with Ikuzo's own key (`.github/scripts/sign-apks.sh`; the key is in the repository's Actions secrets, so a fork needs its own key and fingerprint), launches the x86_64 one on an emulator and fails if it crashes. It then plays the animations and records them, with frame times (see [motion.md](motion.md)).

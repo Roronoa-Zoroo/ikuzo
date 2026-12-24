@@ -10,7 +10,9 @@ It keeps your watch lists, counts down to every next episode, notifies you when 
 
 Download the newest `Ikuzo-v….apk` from [Releases](https://github.com/Roronoa-Zoroo/ikuzo/releases) on your Android phone, open it and allow installing from your browser when asked. Updates install over the version you have and keep your list. (The `x86_64` file is only for emulators and Chromebooks.)
 
-These are test builds, signed with a debug key. There is no iOS download yet; you can build it yourself, see [Development](#development).
+These are test builds. Releases after v0.1.90 are signed with Ikuzo's own key, so on Android 9 and later nobody else's build can install as an update. To check a download, compare its certificate (`apksigner verify --min-sdk-version 28 --print-certs`) with this SHA-256 fingerprint: `17d900d0fadf5d8afdf4e5f844f5a877439612d84aee960157a5fd715be8f176`.
+
+There is no iOS download yet; you can build it yourself, see [Development](#development).
 
 ## Features
 
