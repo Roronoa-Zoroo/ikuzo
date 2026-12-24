@@ -387,6 +387,19 @@ def changed(first, second):
     return different / len(points)
 
 
+def start_from(tabs, wanted):
+    """Goes to a tab, and stops the test when it can't: every touch after that would seem to fail."""
+    if go_to(tabs, wanted):
+        return
+    stay_in_app(f"before {tabs[wanted]} was opened")
+    screenshot(f"{PART}-lost")
+    for name, text in (("screen.xml", adb("exec-out", "cat /sdcard/ui.xml")), ("logcat.txt", shell("logcat -d"))):
+        with open(f"{OUT}/{name}", "w", encoding="utf-8") as file:
+            file.write(text)
+    print(f"::error::{tabs[wanted]} can't be opened. See {PART}-lost.png, screen.xml and logcat.txt.")
+    sys.exit(1)
+
+
 def hold_and_move(screen, tabs, home):
     """A finger that comes to rest on the page and then moves on, without letting go, still moves it.
 
@@ -408,7 +421,7 @@ def hold_and_move(screen, tabs, home):
         for way, (dx, dy, change) in ways.items():
             good, shares = 0, []
             for _ in range(2):
-                go_to(tabs, home)
+                start_from(tabs, home)
                 # From the same place each time, with something to scroll both ways.
                 shell(f"{up}; {up}; {up}; {up}; sleep 1; {glide}; sleep 1.5")
                 at = y + moved_by
