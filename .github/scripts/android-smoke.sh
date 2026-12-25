@@ -2,7 +2,7 @@
 # Usage: android-smoke.sh <package> <output-dir>
 # Launches the installed app, taps through the bottom tabs, swipes between
 # lists, opens every other screen by deep link, and fails on any JavaScript
-# error or native crash, or if the app is no longer running. A screenshot of
+# error or native crash, when a tab of a show does not load, or if the app is no longer running. A screenshot of
 # each step is saved for review.
 set -u
 PACKAGE=$1
@@ -13,7 +13,7 @@ PAGE_WAIT=8
 SWIPE_WAIT=3
 FAILED=0
 # Screens outside the tab bar, as ikuzo:// paths.
-PAGES="anime/anilist/21 character/anilist/40 characters/anilist/21 characters/mal/21 search settings seasonal continue favorites recommendations browse/popular"
+PAGES="anime/anilist/21 character/anilist/40 character/mal/40 characters/anilist/21 characters/mal/21 search settings seasonal continue favorites recommendations browse/popular"
 mkdir -p "$OUT"
 
 adb logcat -c
@@ -66,6 +66,32 @@ for PAGE in $PAGES; do
   sleep "$SWIPE_WAIT"
 done
 adb exec-out screencap -p > "$OUT/z-after-back.png"
+
+# Every tab of a show really loads, from both sources: one of the services behind them may be gone.
+# Each tab, in the order of the swipes, with a text that is only there when it has loaded.
+for SHOW in anilist/154587 mal/52991; do
+  adb shell am start -W -a android.intent.action.VIEW -d "ikuzo://anime/$SHOW" "$PACKAGE" > /dev/null
+  sleep "$PAGE_WAIT"
+  for TAB in "Episodes:AniDB" "Notes:Save note" "Reviews:/10" "Stats:Plan to watch|Planning" "Songs:YOASOBI"; do
+    swipe 8 2
+    LOADED=
+    for _ in 1 2 3; do
+      adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
+      if adb exec-out cat /sdcard/ui.xml | grep -qE "text=\"[^\"]*(${TAB#*:})"; then
+        LOADED=1
+        break
+      fi
+      sleep "$SWIPE_WAIT"
+    done
+    adb exec-out screencap -p > "$OUT/tabs-$(echo "$SHOW" | tr / -)-${TAB%%:*}.png"
+    if [ -z "$LOADED" ]; then
+      echo "::error::${TAB%%:*} did not load for $SHOW."
+      FAILED=1
+    fi
+  done
+  adb shell input keyevent KEYCODE_BACK
+  sleep "$SWIPE_WAIT"
+done
 
 adb logcat -d > "$OUT/logcat.txt"
 

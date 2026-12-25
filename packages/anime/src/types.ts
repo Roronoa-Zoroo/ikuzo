@@ -172,9 +172,6 @@ export interface Episode {
   /** ISO date (YYYY-MM-DD) */
   airDate?: string;
   lengthMinutes?: number;
-  /** MyAnimeList marks filler and recap episodes. */
-  filler?: boolean;
-  recap?: boolean;
 }
 
 /** Every browse source implements this. Optional members are capabilities a source may lack. */

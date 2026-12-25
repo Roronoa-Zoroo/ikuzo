@@ -1,11 +1,14 @@
 import { estimateNextEpisode } from "@ikuzo/anime/airing";
+import { getAniZipEpisodes } from "@ikuzo/anime/anizip";
 import { HttpError } from "@ikuzo/anime/errors";
 import { completeIds } from "@ikuzo/anime/ids";
 import type {
   AnimeDetail,
+  AnimeStats,
   AnimeSummary,
   BrowseList,
   Episode,
+  ExternalIds,
   NextEpisode,
   Paged,
   SearchParams,
@@ -25,6 +28,7 @@ import { experimental_createQueryPersister } from "@tanstack/react-query-persist
 import { useMemo } from "react";
 
 import { kv } from "./kv";
+import { anidbUrl } from "./links";
 import { previewOf } from "./nav";
 import { pages } from "./pages";
 import { anidb, anilist, getProvider } from "./sources";
@@ -226,16 +230,17 @@ export const useAnimeStats = (source: Source, id: number) =>
   useQuery({
     queryFn: async ({ signal }) => await getProvider(source).getStats(id, { signal }),
     queryKey: ["stats", source, id],
+    // Without the scores something was unreachable: ask again next time.
+    staleTime: ({ state }: { state: { data: AnimeStats | undefined } }) =>
+      state.data?.scores.length === 0 ? 0 : FRESH_DEFAULT_MS,
   });
 
 export const useThemes = (source: Source, id: number, malId?: number) =>
   useQuery({
     enabled: source === "mal" || malId !== undefined,
     // Only MyAnimeList lists opening/ending songs, so AniList shows use their MAL id.
-    queryFn: async () => {
-      const jikan = getProvider("mal");
-      return (await jikan.getThemes?.(source === "mal" ? id : (malId ?? id))) ?? { endings: [], openings: [] };
-    },
+    queryFn: async () =>
+      (await getProvider("mal").getThemes?.(source === "mal" ? id : (malId ?? id))) ?? { endings: [], openings: [] },
     queryKey: ["themes", source, id],
   });
 
@@ -279,16 +284,17 @@ export const useSchedule = (source: Source, day: number) =>
     staleTime: HOUR_MS,
   });
 
-export const useGenres = (source: Source) =>
+/** AniList's genres, for both sources: it answers every search with filters. */
+export const useGenres = () =>
   useQuery({
-    queryFn: async () => await getProvider(source).genres(),
-    queryKey: ["genres", source],
+    queryFn: async () => await anilist.genres(),
+    queryKey: ["genres"],
     staleTime: Number.POSITIVE_INFINITY,
   });
 
 export interface EpisodeList {
   /** Where the list came from, shown as the link on the Episodes tab. */
-  site: "AniDB" | "MyAnimeList" | "AniList";
+  site: "AniDB" | "AniList";
   url: string;
   episodes: Episode[];
 }
@@ -312,58 +318,41 @@ const fromAniDb = async (anidbId: number): Promise<EpisodeList | null> => {
   };
 };
 
-const fromMyAnimeList = async (malId: number): Promise<EpisodeList | null> => {
-  const episodes = (await getProvider("mal").getEpisodes?.(malId)) ?? [];
-  return episodes.length === 0
-    ? null
-    : { episodes, site: "MyAnimeList", url: `https://myanimelist.net/anime/${malId}/episodes` };
+/** AniDB's list again, by way of ani.zip, which needs no AniDB client. */
+const fromAniZip = async (ids: ExternalIds): Promise<EpisodeList | null> => {
+  const list = await getAniZipEpisodes(ids);
+  return list === undefined ? null : { episodes: list.episodes, site: "AniDB", url: anidbUrl(list.anidbId) };
 };
 
-const fromAniList = async (anilistId: number): Promise<EpisodeList | null> => {
-  const episodes = (await anilist.getEpisodes?.(anilistId)) ?? [];
-  return episodes.length === 0 ? null : { episodes, site: "AniList", url: `https://anilist.co/anime/${anilistId}` };
-};
-
-/** The first list that arrived, in order of preference; throws only when every site failed. */
-const firstList = (results: PromiseSettledResult<EpisodeList | null>[]): EpisodeList | null => {
-  for (const result of results) {
-    if (result.status === "fulfilled" && result.value !== null) {
-      return result.value;
-    }
-  }
-  const failure = results.find((result) => result.status === "rejected");
-  if (failure !== undefined && results.every((result) => result.status === "rejected")) {
-    throw failure.reason;
-  }
-  return null;
+/** What AniList knows: air dates, and titles for the episodes it has a streaming link to. */
+const fromAniList = async (known: ExternalIds): Promise<EpisodeList | null> => {
+  const { anilist: id } = known.anilist === undefined ? await completeIds(known) : known;
+  const episodes = id === undefined ? [] : ((await anilist.getEpisodes?.(id)) ?? []);
+  return episodes.length === 0 ? null : { episodes, site: "AniList", url: `https://anilist.co/anime/${id}` };
 };
 
 /**
- * A show's episode list. AniDB's when this build has an AniDB client (it has specials and
- * lengths). Otherwise MyAnimeList (through Jikan) and AniList are asked at the same time and
- * MyAnimeList's list wins when both answer: if one site is down or blocked, the other covers
- * it without waiting. null when no site lists episodes. Saved for offline like show pages.
+ * A show's episode list: AniDB's own when this build has an AniDB client (it has specials too),
+ * otherwise from ani.zip, and AniList's when that does not answer or does not have the show. null
+ * when no site lists episodes. Saved for offline like show pages.
  */
 export const useEpisodes = (anime: AnimeSummary) =>
   useQuery({
     queryFn: async () => {
-      const { ids: known } = anime;
-      // The id lookup only fills in missing ids; if it fails, use the ones we have.
-      const needsLookup = anidb !== undefined || known.mal === undefined || known.anilist === undefined;
-      const ids = needsLookup ? await completeIds(known).catch(() => known) : known;
-      const fromAniDbFirst = ids.anidb === undefined ? null : await fromAniDb(ids.anidb).catch(() => null);
-      if (fromAniDbFirst !== null) {
-        return fromAniDbFirst;
+      if (anidb !== undefined) {
+        // If the id lookup fails, the other sites are asked with the ids there are.
+        const ids = await completeIds(anime.ids).catch(() => anime.ids);
+        const own = ids.anidb === undefined ? null : await fromAniDb(ids.anidb).catch(() => null);
+        if (own !== null) {
+          return own;
+        }
       }
-      return firstList(
-        await Promise.allSettled([
-          ids.mal === undefined ? Promise.resolve(null) : fromMyAnimeList(ids.mal),
-          ids.anilist === undefined ? Promise.resolve(null) : fromAniList(ids.anilist),
-        ])
-      );
+      return (await fromAniZip(anime.ids).catch(() => null)) ?? (await fromAniList(anime.ids));
     },
     queryKey: ["episodes", anime.source, anime.id],
-    staleTime: freshFor(anime),
+    // AniList's list often lacks titles: look for the full one again soon.
+    staleTime: ({ state }: { state: { data: EpisodeList | null | undefined } }) =>
+      state.data?.site === "AniDB" ? freshFor(anime) : HOUR_MS,
   });
 
 export interface Airing {

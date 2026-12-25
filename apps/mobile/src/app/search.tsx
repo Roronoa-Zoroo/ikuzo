@@ -185,7 +185,7 @@ const useOnlineText = (typed: string) => {
 const SearchScreen = () => {
   const params = useLocalSearchParams<{ advanced?: string }>();
   const { source } = useSettings();
-  const genres = useGenres(source);
+  const genres = useGenres();
   const entries = useEntries();
   const bookmarks = useBookmarks();
   const lookup = useEntryLookup();
@@ -206,7 +206,8 @@ const SearchScreen = () => {
   }, [settled, focusOnOpen]);
   const typed = text.trim();
   const [onlineText, submit] = useOnlineText(typed);
-  const site = SITE_NAMES[source];
+  // Only AniList can search with filters.
+  const site = SITE_NAMES[hasFilters(filters) ? "anilist" : source];
 
   const enabled = onlineText !== "" || hasFilters(filters);
   const results = useSearch(source, { ...filters, query: onlineText === "" ? undefined : onlineText }, enabled);

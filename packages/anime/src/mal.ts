@@ -2,7 +2,6 @@ import type { AniListClient } from "./anilist";
 import { HttpError } from "./errors";
 import { createRateLimiter, fetchWithRetry, readJson, RequestCancelledError } from "./http";
 import type { RequestOptions } from "./http";
-import { completeIds } from "./ids";
 import { malNodeToSummary } from "./mal-account";
 import type { MalNode } from "./mal-account";
 import type {
@@ -18,11 +17,11 @@ import type {
 } from "./types";
 
 /**
- * MyAnimeList data from the official API (api.myanimelist.net) with only the
- * app's client ID. It is fast and reliable, but has no characters, reviews,
- * themes or schedules. Casts come from AniList (matched by MAL id), which answers
- * far faster than Jikan; the rest comes from Jikan, and from AniList when Jikan
- * is unavailable.
+ * MyAnimeList data from the official API (api.myanimelist.net) with only the app's client ID. It
+ * has no reviews, score distribution, schedule or search with filters: those come from AniList,
+ * which finds shows by their MyAnimeList id. So do casts, as AniList knows the voice actors.
+ *
+ * The songs and characters used here work, but are missing from the API's documentation.
  */
 const API = "https://api.myanimelist.net/v2";
 const REQUEST_INTERVAL_MS = 350;
@@ -130,57 +129,61 @@ const STATUS_LABELS: [string, string][] = [
   ["plan_to_watch", "Plan to watch"],
 ];
 
-/** After Jikan fails once, skip it for a while so every screen does not wait for it again. */
-const JIKAN_COOLDOWN_MS = 5 * 60 * 1000;
-let jikanDownUntil = 0;
+const HTTP_NOT_FOUND = 404;
+/** Most characters the official API lists in one request. */
+const CAST_SIZE = 100;
+const LINE_BREAK = /<br\s*\/?>/giu;
+const SPOILER = /\[spoiler\][\s\S]*?\[\/spoiler\]/giu;
+const EXTRA_BLANK_LINES = /\n\s*\n\s*\n/gu;
+/** The entities MyAnimeList's texts use. */
+const ENTITIES: Record<string, string> = { "&#039;": "'", "&amp;": "&", "&gt;": ">", "&lt;": "<", "&quot;": '"' };
+const ENTITY = /&(?:#039|amp|gt|lt|quot);/gu;
+/** Songs are numbered "#01:". */
+const NUMBER_SIGN = /^#(?=\w+:)/u;
 
-const HTTP_CLIENT_ERROR = 400;
-const HTTP_SERVER_ERROR = 500;
-const HTTP_TOO_MANY_REQUESTS = 429;
+interface MalCharacter {
+  id: number;
+  first_name?: string;
+  last_name?: string;
+  main_picture?: { medium?: string };
+}
 
-/** Jikan answered, but has nothing for this one show (404): it still works for the others. */
-const isAnswer = (error: unknown): boolean =>
-  error instanceof HttpError &&
-  error.status >= HTTP_CLIENT_ERROR &&
-  error.status < HTTP_SERVER_ERROR &&
-  error.status !== HTTP_TOO_MANY_REQUESTS;
+const toCharacterName = (character: MalCharacter): string =>
+  [character.first_name, character.last_name].filter(Boolean).join(" ");
 
-const viaJikan = async <T>(primary: () => Promise<T>, fallback: () => Promise<T>): Promise<T> => {
-  if (Date.now() < jikanDownUntil) {
-    return await fallback();
-  }
-  try {
-    return await primary();
-  } catch (error) {
-    if (error instanceof RequestCancelledError) {
-      // Nobody waits for it any more, which says nothing about Jikan.
-      throw error;
-    }
-    if (!isAnswer(error)) {
-      jikanDownUntil = Date.now() + JIKAN_COOLDOWN_MS;
-    }
-    return await fallback();
-  }
+/** A character's biography as plain text, with each spoiler replaced by "(spoiler)" as in AniList's. */
+const toBiography = (html = ""): string | undefined => {
+  const text = html
+    .replaceAll("\r\n", "")
+    .replaceAll(SPOILER, "(spoiler)")
+    .replaceAll(LINE_BREAK, "\n")
+    .replaceAll(ENTITY, (entity) => ENTITIES[entity] ?? entity)
+    .replaceAll(EXTRA_BLANK_LINES, "\n\n")
+    .trim();
+  return text === "" ? undefined : text;
 };
 
-/** The AniList id for a MAL id, to borrow AniList's characters and reviews. */
-const aniListId = async (malId: number): Promise<number> => {
-  const ids = await completeIds({ mal: malId });
-  if (ids.anilist === undefined) {
-    throw new Error("This show is not on AniList");
+const toSongs = (songs: { text: string }[] = []): string[] => songs.map((song) => song.text.replace(NUMBER_SIGN, ""));
+
+/** What AniList knows about a show, or `nothing` when it does not have the show. */
+const fromAniList = async <T>(answer: Promise<T>, nothing: T): Promise<T> => {
+  try {
+    return await answer;
+  } catch (error) {
+    if (error instanceof HttpError && error.status === HTTP_NOT_FOUND) {
+      return nothing;
+    }
+    throw error;
   }
-  return ids.anilist;
 };
 
 export interface MalProviderOptions {
   clientId: string;
-  /** Jikan, for what the official API lacks. */
-  jikan: AnimeProvider;
-  /** AniList, for casts and when Jikan is down (shows matched by MAL id). */
+  /** AniList, for what the official API lacks. */
   anilist: AniListClient;
 }
 
-export const createMalProvider = ({ clientId, jikan, anilist }: MalProviderOptions): AnimeProvider => {
+export const createMalProvider = ({ clientId, anilist }: MalProviderOptions): AnimeProvider => {
   const limit = createRateLimiter(REQUEST_INTERVAL_MS);
 
   const get = async <T>(
@@ -225,9 +228,7 @@ export const createMalProvider = ({ clientId, jikan, anilist }: MalProviderOptio
       return await page("/anime/ranking", { ranking_type: RANKINGS[list] }, pageNumber);
     },
 
-    async genres() {
-      return await jikan.genres();
-    },
+    genres: anilist.genres,
 
     async getAnime(id, options) {
       // A show page is what someone just opened: ahead of everything else that waits.
@@ -235,11 +236,34 @@ export const createMalProvider = ({ clientId, jikan, anilist }: MalProviderOptio
     },
 
     async getCharacter(id) {
-      return await jikan.getCharacter(id);
+      const character = await get<
+        MalCharacter & {
+          alternative_name?: string;
+          biography?: string;
+          num_favorites?: number;
+          animeography?: { node: MalNode; role: string }[];
+        }
+      >(`/characters/${id}`, {
+        fields: "first_name,last_name,alternative_name,biography,main_picture,num_favorites,animeography",
+      });
+      return {
+        about: toBiography(character.biography),
+        appearances: (character.animeography ?? []).map(({ node, role }) => ({
+          anime: { id: node.id, image: node.main_picture?.large ?? node.main_picture?.medium, title: node.title },
+          role,
+        })),
+        favorites: character.num_favorites,
+        id: character.id,
+        image: character.main_picture?.medium,
+        name: toCharacterName(character),
+        nicknames:
+          character.alternative_name === undefined ? [] : character.alternative_name.split(", ").filter(Boolean),
+        source: "mal",
+        url: `https://myanimelist.net/character/${character.id}`,
+        voiceActors: [],
+      };
     },
 
-    // The cast comes from AniList in one quick request. Jikan reads MyAnimeList's pages, often takes
-    // several seconds and sometimes gives up, so it is only asked for shows AniList has no cast for.
     async getCharacters(id, options) {
       try {
         const cast = await anilist.castByMalId(id, options);
@@ -250,59 +274,74 @@ export const createMalProvider = ({ clientId, jikan, anilist }: MalProviderOptio
         if (error instanceof RequestCancelledError) {
           throw error;
         }
-        // Not on AniList, or AniList unreachable: Jikan below.
+        // Not on AniList, or AniList unreachable: the official API has the characters, without voices.
       }
-      return await jikan.getCharacters(id, options);
+      const { data } = await get<{ data: { node: MalCharacter; role: string }[] }>(
+        `/anime/${id}/characters`,
+        { fields: "id,first_name,last_name,main_picture,role", limit: CAST_SIZE },
+        options
+      );
+      return data.map(({ node, role }): CharacterRole => ({
+        id: node.id,
+        image: node.main_picture?.medium,
+        name: toCharacterName(node),
+        role,
+        voiceActors: [],
+      }));
     },
 
-    getEpisodes: jikan.getEpisodes,
     async getRecommendations(id, options) {
       const node = await detail(id, options);
       return (node.recommendations ?? []).map((item) => malNodeToSummary(item.node));
     },
 
     async getReviews(id, pageNumber = 1, options = {}) {
-      return await viaJikan(
-        async () => await jikan.getReviews(id, pageNumber, options),
-        async () => await anilist.getReviews(await aniListId(id), pageNumber, options)
-      );
+      return await fromAniList(anilist.reviewsByMalId(id, pageNumber, options), {
+        hasNextPage: false,
+        items: [],
+        page: pageNumber,
+      });
     },
 
     async getStats(id, options) {
-      return await viaJikan(
-        async () => await jikan.getStats(id, options),
-        async (): Promise<AnimeStats> => {
-          // The official API has list counts but no score distribution.
-          const node = await detail(id, options);
-          const counts = node.statistics?.status ?? {};
-          return {
-            scores: [],
-            statuses: STATUS_LABELS.map(([key, label]) => ({ count: Number(counts[key] ?? 0), label })),
-          };
-        }
-      );
+      const [node, { scores }] = await Promise.all([
+        get<MalDetailNode>(`/anime/${id}`, { fields: "statistics" }, options),
+        // The list counts are worth showing without the scores.
+        anilist.statsByMalId(id, options).catch((error: unknown): AnimeStats => {
+          if (error instanceof RequestCancelledError) {
+            throw error;
+          }
+          return { scores: [], statuses: [] };
+        }),
+      ]);
+      const counts = node.statistics?.status ?? {};
+      return {
+        scores,
+        statuses: STATUS_LABELS.map(([key, label]) => ({ count: Number(counts[key] ?? 0), label })),
+      };
     },
 
-    getThemes: jikan.getThemes,
+    async getThemes(id) {
+      const node = await get<{ opening_themes?: { text: string }[]; ending_themes?: { text: string }[] }>(
+        `/anime/${id}`,
+        { fields: "opening_themes,ending_themes" }
+      );
+      return { endings: toSongs(node.ending_themes), openings: toSongs(node.opening_themes) };
+    },
 
     async random() {
-      return await viaJikan(
-        async () => await jikan.random(),
-        async () => {
-          const offset = Math.floor(Math.random() * RANDOM_POOL);
-          const result = await get<MalPage>("/anime/ranking", {
-            fields: SUMMARY_FIELDS,
-            limit: 1,
-            offset,
-            ranking_type: "bypopularity",
-          });
-          const [first] = result.data;
-          if (first === undefined) {
-            throw new Error("Could not find a random anime, please try again");
-          }
-          return malNodeToSummary(first.node);
-        }
-      );
+      const offset = Math.floor(Math.random() * RANDOM_POOL);
+      const result = await get<MalPage>("/anime/ranking", {
+        fields: SUMMARY_FIELDS,
+        limit: 1,
+        offset,
+        ranking_type: "bypopularity",
+      });
+      const [first] = result.data;
+      if (first === undefined) {
+        throw new Error("Could not find a random anime, please try again");
+      }
+      return malNodeToSummary(first.node);
     },
 
     // AniList has exact air times for the week; its shows carry their MAL ids.
@@ -315,9 +354,9 @@ export const createMalProvider = ({ clientId, jikan, anilist }: MalProviderOptio
         params.status !== undefined ||
         params.year !== undefined ||
         (params.genres?.length ?? 0) > 0;
-      // The official API only searches by title (3+ characters); filters need Jikan.
+      // The official API only searches by title (3+ characters).
       if (hasFilters || queryText.length < MIN_QUERY_LENGTH) {
-        return await jikan.search(params, options);
+        return await anilist.search(params, options);
       }
       return await page("/anime", { q: queryText }, params.page ?? 1, options);
     },

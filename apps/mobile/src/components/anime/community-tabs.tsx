@@ -180,7 +180,7 @@ export const StatsTab = ({ anime }: { anime: AnimeDetail }) => {
           <DistributionBar key={status.label} label={status.label} max={maxStatus} value={status.count} />
         ))}
       </Section>
-      <Section title="Score distribution">
+      <Section title={anime.source === "mal" ? "Score distribution on AniList" : "Score distribution"}>
         {stats.data.scores.length === 0 ? <AppText variant="caption">No scores available right now.</AppText> : null}
         {stats.data.scores
           .toSorted((a, b) => b.score - a.score)
@@ -313,8 +313,6 @@ export const EpisodesTab = ({ anime, active }: { anime: AnimeDetail; active: boo
                 {[
                   episode.airDate,
                   episode.lengthMinutes === undefined ? undefined : `${episode.lengthMinutes} min`,
-                  episode.filler === true ? "Filler" : undefined,
-                  episode.recap === true ? "Recap" : undefined,
                   episode.titleNative,
                 ]
                   .filter(Boolean)

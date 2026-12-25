@@ -1,7 +1,6 @@
 import { createAniDbClient } from "@ikuzo/anime/anidb";
 import type { AniDbClient } from "@ikuzo/anime/anidb";
 import { createAniListProvider } from "@ikuzo/anime/anilist";
-import { createJikanProvider } from "@ikuzo/anime/jikan";
 import { createMalProvider } from "@ikuzo/anime/mal";
 import type { AnimeProvider, Source } from "@ikuzo/anime/types";
 
@@ -13,8 +12,8 @@ export const anilist = createAniListProvider();
 
 const providers: Record<Source, AnimeProvider> = {
   anilist,
-  // Official MyAnimeList API first; Jikan and AniList fill in what it lacks or when Jikan is down.
-  mal: createMalProvider({ anilist, clientId: MAL_CLIENT_ID, jikan: createJikanProvider() }),
+  // The official MyAnimeList API; AniList fills in what it lacks.
+  mal: createMalProvider({ anilist, clientId: MAL_CLIENT_ID }),
 };
 
 export const getProvider = (source: Source): AnimeProvider => providers[source];

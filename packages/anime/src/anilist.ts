@@ -5,6 +5,7 @@ import type {
   AiringStatus,
   AnimeDetail,
   AnimeProvider,
+  AnimeStats,
   AnimeSummary,
   BrowseList,
   CharacterRole,
@@ -12,6 +13,7 @@ import type {
   NextEpisode,
   Paged,
   Person,
+  Review,
   Season,
 } from "./types";
 
@@ -496,6 +498,10 @@ export type AniListClient = AnimeProvider & {
   byMalIds: (malIds: number[]) => Promise<AnimeSummary[]>;
   /** A MyAnimeList show's cast from AniList, found by its MyAnimeList id in the same request. */
   castByMalId: (malId: number, options?: RequestOptions) => Promise<CharacterRole[]>;
+  /** A MyAnimeList show's reviews from AniList, found the same way. */
+  reviewsByMalId: (malId: number, page?: number, options?: RequestOptions) => Promise<Paged<Review>>;
+  /** What AniList's users do with and think of a MyAnimeList show, found the same way. */
+  statsByMalId: (malId: number, options?: RequestOptions) => Promise<AnimeStats>;
   /** Batch lookup by AniList id, for shows that have no MyAnimeList id. */
   byIds: (ids: number[]) => Promise<AnimeSummary[]>;
   /** The full pages of several shows in one request (at most 50). */
@@ -528,6 +534,75 @@ const batched = async (variable: "idMalIn" | "idIn", ids: number[]): Promise<Ani
     results.push(...data.media.map(toSummary));
   }
   return results;
+};
+
+/** A show by its AniList id, or by its MyAnimeList id: the one that is missing is left out of the request. */
+type ShowId = { id: number } | { idMal: number };
+
+const reviewsOf = async (show: ShowId, pageNumber = 1, options?: RequestOptions): Promise<Paged<Review>> => {
+  const data = await aniListRequest<{
+    Media: {
+      reviews: {
+        pageInfo: { hasNextPage: boolean };
+        nodes: {
+          id: number;
+          siteUrl: string;
+          summary?: string;
+          body: string;
+          score?: number;
+          createdAt: number;
+          user: { name: string; avatar?: { large?: string } };
+        }[];
+      };
+    };
+  }>(
+    `query ($id: Int, $idMal: Int, $page: Int) { Media(id: $id, idMal: $idMal, type: ANIME) {
+        reviews(page: $page, perPage: 10, sort: RATING_DESC) { pageInfo { hasNextPage }
+          nodes { id siteUrl summary body(asHtml: false) score createdAt user { name avatar { large } } } } } }`,
+    { ...show, page: pageNumber },
+    options
+  );
+  return {
+    hasNextPage: data.Media.reviews.pageInfo.hasNextPage,
+    items: data.Media.reviews.nodes.map((review) => ({
+      author: review.user.name,
+      avatar: review.user.avatar?.large,
+      body: markdownToText(review.body) ?? review.summary ?? "",
+      date: new Date(review.createdAt * MS_PER_SECOND).toISOString().slice(0, "YYYY-MM-DD".length),
+      id: review.id,
+      score: review.score === undefined ? undefined : review.score / SCORE_SCALE,
+      spoiler: false,
+      url: review.siteUrl,
+    })),
+    page: pageNumber,
+  };
+};
+
+const statsOf = async (show: ShowId, options?: RequestOptions): Promise<AnimeStats> => {
+  const data = await aniListRequest<{
+    Media: {
+      stats: {
+        statusDistribution: { status: string; amount: number }[];
+        scoreDistribution: { score: number; amount: number }[];
+      };
+    };
+  }>(
+    `query ($id: Int, $idMal: Int) { Media(id: $id, idMal: $idMal, type: ANIME) { stats {
+        statusDistribution { status amount } scoreDistribution { score amount } } } }`,
+    { ...show },
+    options
+  );
+  return {
+    // AniList scores are 10–100 in steps of 10; normalise to 1–10.
+    scores: data.Media.stats.scoreDistribution.map((entry) => ({
+      score: entry.score / SCORE_SCALE,
+      votes: entry.amount,
+    })),
+    statuses: data.Media.stats.statusDistribution.map((entry) => ({
+      count: entry.amount,
+      label: titleCase(entry.status === "CURRENT" ? "WATCHING" : entry.status),
+    })),
+  };
 };
 
 export const createAniListProvider = (): AniListClient => ({
@@ -684,70 +759,12 @@ export const createAniListProvider = (): AniListClient => ({
       .map(toSummary);
   },
 
-  async getReviews(id, pageNumber = 1, options = {}) {
-    const data = await aniListRequest<{
-      Media: {
-        reviews: {
-          pageInfo: { hasNextPage: boolean };
-          nodes: {
-            id: number;
-            siteUrl: string;
-            summary?: string;
-            body: string;
-            score?: number;
-            createdAt: number;
-            user: { name: string; avatar?: { large?: string } };
-          }[];
-        };
-      };
-    }>(
-      `query ($id: Int, $page: Int) { Media(id: $id) { reviews(page: $page, perPage: 10, sort: RATING_DESC) {
-          pageInfo { hasNextPage }
-          nodes { id siteUrl summary body(asHtml: false) score createdAt user { name avatar { large } } } } } }`,
-      { id, page: pageNumber },
-      options
-    );
-    return {
-      hasNextPage: data.Media.reviews.pageInfo.hasNextPage,
-      items: data.Media.reviews.nodes.map((review) => ({
-        author: review.user.name,
-        avatar: review.user.avatar?.large,
-        body: markdownToText(review.body) ?? review.summary ?? "",
-        date: new Date(review.createdAt * MS_PER_SECOND).toISOString().slice(0, "YYYY-MM-DD".length),
-        id: review.id,
-        score: review.score === undefined ? undefined : review.score / SCORE_SCALE,
-        spoiler: false,
-        url: review.siteUrl,
-      })),
-      page: pageNumber,
-    };
+  async getReviews(id, pageNumber, options) {
+    return await reviewsOf({ id }, pageNumber, options);
   },
 
   async getStats(id, options) {
-    const data = await aniListRequest<{
-      Media: {
-        stats: {
-          statusDistribution: { status: string; amount: number }[];
-          scoreDistribution: { score: number; amount: number }[];
-        };
-      };
-    }>(
-      `query ($id: Int) { Media(id: $id) { stats {
-          statusDistribution { status amount } scoreDistribution { score amount } } } }`,
-      { id },
-      options
-    );
-    return {
-      // AniList scores are 10–100 in steps of 10; normalise to 1–10.
-      scores: data.Media.stats.scoreDistribution.map((entry) => ({
-        score: entry.score / SCORE_SCALE,
-        votes: entry.amount,
-      })),
-      statuses: data.Media.stats.statusDistribution.map((entry) => ({
-        count: entry.amount,
-        label: titleCase(entry.status === "CURRENT" ? "WATCHING" : entry.status),
-      })),
-    };
+    return await statsOf({ id }, options);
   },
 
   async random() {
@@ -758,6 +775,10 @@ export const createAniListProvider = (): AniListClient => ({
       throw new Error("Could not find a random anime, please try again");
     }
     return first;
+  },
+
+  async reviewsByMalId(malId, pageNumber, options) {
+    return await reviewsOf({ idMal: malId }, pageNumber, options);
   },
 
   async schedule(day) {
@@ -824,4 +845,8 @@ export const createAniListProvider = (): AniListClient => ({
   },
 
   source: "anilist",
+
+  async statsByMalId(malId, options) {
+    return await statsOf({ idMal: malId }, options);
+  },
 });

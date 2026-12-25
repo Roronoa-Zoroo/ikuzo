@@ -62,7 +62,7 @@ interface Waiting {
 
 /**
  * Spaces requests at least `intervalMs` apart. Public anime APIs ban clients that burst
- * (Jikan: 3/s, AniList: ~30-90/min, AniDB: 1 per 2s).
+ * (AniList: ~30-90/min, AniDB: 1 per 2s).
  *
  * When several wait, the most urgent goes next (in order of arrival among equals), so a show
  * opened while a whole list refreshes does not wait for that list.
@@ -147,10 +147,17 @@ export const setConnected = (connected: boolean): void => {
   timeoutMs = connected ? REQUEST_TIMEOUT_MS : OFFLINE_TIMEOUT_MS;
 };
 
-/** fetch that gives up when there is no answer in time, without retries (for APIs that ban retrying clients). */
-export const fetchWithTimeout = async (url: string, init?: RequestInit): Promise<Response> => {
+/**
+ * fetch that gives up when there is no answer in time, without retries (for APIs that ban retrying
+ * clients). `patienceMs` gives up sooner, where something else can answer instead.
+ */
+export const fetchWithTimeout = async (
+  url: string,
+  init?: RequestInit,
+  patienceMs = Number.POSITIVE_INFINITY
+): Promise<Response> => {
   const cancelled = init?.signal ?? undefined;
-  const limit = timeoutMs;
+  const limit = Math.min(timeoutMs, patienceMs);
   const controller = new AbortController();
   const stop = () => {
     controller.abort();

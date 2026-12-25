@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { createAniListProvider } from "./anilist";
-import { createJikanProvider } from "./jikan";
 import { createMalProvider } from "./mal";
 
 const ANILIST_HOST = "graphql.anilist.co";
@@ -42,21 +41,19 @@ const aniListCast = {
   },
 };
 
-/** Jikan's /anime/{id}/characters response (only the fields Ikuzo reads). */
-const jikanCast = {
+/** MyAnimeList's /anime/{id}/characters response (only the fields Ikuzo reads). */
+const malCast = {
   data: [
     {
-      character: { images: { jpg: { image_url: "luffy.jpg" } }, mal_id: 40, name: "Monkey D., Luffy" },
+      node: { first_name: "Luffy", id: 40, last_name: "Monkey D.", main_picture: { medium: "luffy.jpg" } },
       role: "Main",
-      voice_actors: [{ language: "Japanese", person: { images: {}, mal_id: 1, name: "Tanaka, Mayumi" } }],
     },
   ],
 };
 
-const malProvider = () =>
-  createMalProvider({ anilist: createAniListProvider(), clientId: "test", jikan: createJikanProvider() });
+const malProvider = () => createMalProvider({ anilist: createAniListProvider(), clientId: "test" });
 
-/** Answers AniList with `aniList` (or a 404) and Jikan with its cast, recording each request's host. */
+/** Answers AniList with `aniList` (or a 404) and MyAnimeList with its cast, recording each request's host. */
 const stubFetch = (aniList: unknown) => {
   const hosts: string[] = [];
   const bodies: string[] = [];
@@ -73,7 +70,7 @@ const stubFetch = (aniList: unknown) => {
             : Response.json(aniList)
         );
       }
-      return await Promise.resolve(Response.json(jikanCast));
+      return await Promise.resolve(Response.json(malCast));
     })
   );
   return { bodies, hosts };
@@ -104,17 +101,17 @@ describe("MyAnimeList casts", () => {
     ]);
   });
 
-  it("come from Jikan when AniList does not have the show", async () => {
+  it("come from MyAnimeList when AniList does not have the show", async () => {
     const { hosts } = stubFetch(undefined);
     const cast = await malProvider().getCharacters(21);
-    expect(hosts).toEqual([ANILIST_HOST, "api.jikan.moe"]);
+    expect(hosts).toEqual([ANILIST_HOST, "api.myanimelist.net"]);
     expect(cast).toEqual([
       {
         id: 40,
         image: "luffy.jpg",
-        name: "Monkey D., Luffy",
+        name: "Luffy Monkey D.",
         role: "Main",
-        voiceActors: [{ id: 1, image: undefined, language: "Japanese", name: "Tanaka, Mayumi" }],
+        voiceActors: [],
       },
     ]);
   });

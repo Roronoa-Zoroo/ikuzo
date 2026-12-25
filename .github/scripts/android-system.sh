@@ -71,7 +71,7 @@ if offers_reminders reminders-allowed; then
   fail "Settings still offers reminders on time with the permission."
 fi
 # The end of Settings has to be on the screen, or the button was not looked for everywhere.
-shows "Jikan API" reminders-end || fail "Settings was not scrolled to its end."
+shows "Source code on GitHub" reminders-end || fail "Settings was not scrolled to its end."
 
 echo "Backup"
 # The test transport keeps the backup on the emulator, where it can be read.

@@ -4,7 +4,7 @@
 
 **行くぞ, "let's go!"** Ikuzo is a free, open-source anime tracker for Android and iOS. It needs no account, has no ads and does no tracking.
 
-It keeps your watch lists, counts down to every next episode, notifies you when one airs and helps you find what to watch next, using data from **AniList**, **MyAnimeList** (its official API, plus [Jikan](https://jikan.moe)) and **AniDB**.
+It keeps your watch lists, counts down to every next episode, notifies you when one airs and helps you find what to watch next, using data from **AniList**, **MyAnimeList** and **AniDB**.
 
 ## Install
 
@@ -45,8 +45,9 @@ Sign-in uses MyAnimeList's OAuth flow for apps (PKCE). No client secret is invol
 | Source | Used for |
 | --- | --- |
 | AniList (default) | Browsing and details, plus exact next-episode times for every show, including MyAnimeList entries matched by ID |
-| MyAnimeList (official API + Jikan) | Browsing and details; Jikan adds characters, reviews and opening and ending songs |
-| AniDB (optional) | Episode titles and air dates |
+| MyAnimeList (official API) | Browsing and details, plus opening and ending songs for every show; AniList adds casts, reviews, scores and search filters |
+| [ani.zip](https://api.ani.zip/mappings?anilist_id=21) | Episode titles, air dates and lengths, from AniDB and TheTVDB; AniList stands in when it does not answer |
+| AniDB (optional) | The same directly from AniDB, with specials |
 | [ARM](https://arm.haglund.dev) | Matching the same show across AniList, MyAnimeList and AniDB |
 
 You choose AniList or MyAnimeList for browsing in the side menu. Neither needs an account. Your list lives on the phone (SQLite through TanStack DB). Connect a MyAnimeList account and it owns the list: Ikuzo shows it, and edits go straight to it (queued while offline). Removals wait 10 seconds so they can be undone, and notes, bookmarks and favourites stay on the phone and in backups.
@@ -66,7 +67,7 @@ Ikuzo then waits at least 2.5 seconds between AniDB requests and caches each sho
 | --- | --- |
 | `apps/mobile` | Expo SDK 58 app (Expo Router, TanStack Query, TanStack DB) |
 | `apps/web` | Astro 7 website |
-| `packages/anime` | `@ikuzo/anime`: typed clients for MyAnimeList, Jikan, AniList and AniDB that return the same data shapes, plus ID mapping, airing-time maths and the sync planner (with unit tests) |
+| `packages/anime` | `@ikuzo/anime`: typed clients for MyAnimeList, AniList, ani.zip and AniDB that return the same data shapes, plus ID mapping, airing-time maths and the sync planner (with unit tests) |
 | `packages/typescript-config` | Shared TypeScript config |
 
 New to Expo or TanStack DB? [docs/learn.md](docs/learn.md) walks through how the app is built and why. [docs/motion.md](docs/motion.md) lists its animations.
@@ -108,4 +109,4 @@ Ikuzo is free software under the [GNU General Public License v3.0 or later](LICE
 
 ## Disclaimer
 
-Ikuzo is an independent project and is not affiliated with AniList, MyAnimeList, Jikan or AniDB. Anime titles and artwork belong to their respective owners.
+Ikuzo is an independent project and is not affiliated with AniList, MyAnimeList, AniDB or ani.zip. Anime titles and artwork belong to their respective owners.

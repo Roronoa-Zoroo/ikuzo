@@ -22,7 +22,6 @@ import type { ParsedBackup, RestoreMode, RestorePreview } from "@/lib/backup";
 import { pickBackupFile, shareBackupFile } from "@/lib/backup-file";
 import { openLink } from "@/lib/links";
 import { allowOnTimeReminders, canRemindOnTime } from "@/lib/notifications";
-import { anidb } from "@/lib/sources";
 import { library, useSettings } from "@/lib/store";
 import type { TitleLanguage } from "@/lib/store";
 import { colors, spacing } from "@/lib/theme";
@@ -347,14 +346,7 @@ const SettingsScreen = () => {
                 selected={[settings.source]}
               />
             </View>
-            <Row
-              detail={
-                anidb === undefined
-                  ? "Episode lists come from MyAnimeList"
-                  : "Episode lists come from AniDB, or MyAnimeList when AniDB has none"
-              }
-              label="Episodes"
-            />
+            <Row detail="Episode lists come from AniDB, or from AniList when AniDB has none" label="Episodes" />
           </View>
         </Section>
 
@@ -391,21 +383,13 @@ const SettingsScreen = () => {
         <Section title="About">
           <AppText variant="caption">
             Ikuzo {Constants.expoConfig?.version ?? ""} is free, open source and has no ads or tracking. Anime data
-            comes from AniList, MyAnimeList (its official API, with Jikan for characters, reviews and songs) and AniDB.
-            Ikuzo is not affiliated with any of them.
+            comes from AniList, MyAnimeList and AniDB (through ani.zip). Ikuzo is not affiliated with any of them.
           </AppText>
           <ActionRow
             icon="logo-github"
             label="Source code on GitHub"
             onPress={() => {
               void openLink("https://github.com/Roronoa-Zoroo/ikuzo");
-            }}
-          />
-          <ActionRow
-            icon="open-outline"
-            label="Jikan API"
-            onPress={() => {
-              void openLink("https://jikan.moe");
             }}
           />
         </Section>
