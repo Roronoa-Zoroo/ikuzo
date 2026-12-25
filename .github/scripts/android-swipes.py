@@ -440,6 +440,9 @@ def test_holds_home():
     adb("wait-for-device")
     fill_lists(PACKAGE)
     launch(PACKAGE, 15)
+    # Here and not on Calendar, where some weeks have too few shows to glide past.
+    start_from(HOME_TABS, 1)
+    stop_glides("Open menu")
     hold_and_move("home", HOME_TABS, 1)
 
 
@@ -481,14 +484,13 @@ def test_show():
 
 
 def test_calendar():
-    """Long lists on every tab."""
+    """A list on every tab, as long as that day's schedule."""
     shell(f"am start -W -a android.intent.action.VIEW -d ikuzo://calendar {PACKAGE}")
     time.sleep(8)
     for tab in range(1, 5):
         go_to(CALENDAR_TABS, tab)
         time.sleep(2)
     screenshot("calendar")
-    stop_glides("Open menu")
     # A list without tabs, which Android stops by itself.
     shell(f"am start -W -a android.intent.action.VIEW -d ikuzo://browse/top {PACKAGE}")
     time.sleep(8)
