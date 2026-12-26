@@ -37,6 +37,7 @@ const forgetAniListSession = vi.hoisted(() =>
     await Promise.resolve();
   })
 );
+const refreshMalSession = vi.hoisted(() => vi.fn<(clientId: string, refreshToken: string) => Promise<unknown>>());
 vi.mock("./secrets", () => ({
   clearSession: async () => {
     await Promise.resolve();
@@ -85,6 +86,7 @@ vi.mock("@ikuzo/anime/mal-account", async (original) => ({
   }),
   exchangeMalCode: async () => await Promise.resolve({ accessToken: "token", expiresAt: Number.MAX_SAFE_INTEGER }),
   parseMalRedirect: () => "code",
+  refreshMalSession,
 }));
 
 const anime = (id: number): AnimeSummary => ({
@@ -231,6 +233,67 @@ describe("sending changes", () => {
     expect(state().needsSignIn).toBe(true);
     expect(state().queue).toHaveLength(1);
     expect(save).toHaveBeenCalledTimes(1);
+  });
+});
+
+const signedIn = (session: object) => {
+  fakes.session = { accessToken: "old", expiresAt: Date.now() + 20 * DAY_MS, refreshToken: "first", ...session };
+  refreshMalSession.mockReset();
+  refreshMalSession.mockResolvedValue({
+    accessToken: "new",
+    expiresAt: Date.now() + 31 * DAY_MS,
+    refreshToken: "second",
+    renewAt: Date.now() + 7 * DAY_MS,
+  });
+};
+
+describe("staying signed in", () => {
+  it("renews weeks before the sign-in expires, once", async () => {
+    setAccount([]);
+    const { sync } = await start();
+    signedIn({ renewAt: Date.now() - 1 });
+    await sync.pull();
+    await sync.pull();
+    expect(refreshMalSession).toHaveBeenCalledExactlyOnceWith(expect.any(String), "first");
+    expect(fakes.session).toMatchObject({ accessToken: "new", refreshToken: "second" });
+  });
+
+  it("renews a sign-in saved by an older version at once", async () => {
+    setAccount([]);
+    const { sync } = await start();
+    signedIn({});
+    await sync.pull();
+    expect(refreshMalSession).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves a fresh sign-in alone", async () => {
+    setAccount([]);
+    const { sync } = await start();
+    signedIn({ renewAt: Date.now() + DAY_MS });
+    await sync.pull();
+    expect(refreshMalSession).not.toHaveBeenCalled();
+  });
+
+  it("carries on with the current token when renewing fails, and does not try every time", async () => {
+    setAccount([]);
+    const { state, sync } = await start();
+    signedIn({});
+    refreshMalSession.mockRejectedValue(new Error("refused"));
+    await sync.pull();
+    await sync.pull();
+    expect(refreshMalSession).toHaveBeenCalledTimes(1);
+    expect(state().needsSignIn).toBe(false);
+  });
+
+  it("asks to sign in again when an expired sign-in cannot be renewed", async () => {
+    setAccount([]);
+    const { state, sync } = await start();
+    signedIn({ expiresAt: Date.now() - 1 });
+    // The engine is loaded afresh for every test, and so is its AuthError.
+    const { AuthError: FreshAuthError } = await import("@ikuzo/anime/auth-error");
+    refreshMalSession.mockRejectedValue(new FreshAuthError("MyAnimeList"));
+    await sync.pullQuietly();
+    expect(state().needsSignIn).toBe(true);
   });
 });
 

@@ -44,6 +44,7 @@ const BULK_LOCAL_DELETE_MIN = 5;
 const BULK_LOCAL_DELETE_SHARE = 0.25;
 const RETRY_BASE_MS = 30_000;
 const RETRY_MAX_MS = 15 * 60 * 1000;
+const RENEWAL_RETRY_MS = 60 * 60 * 1000;
 /** Coming back to the app syncs again when the last sync is older than this. */
 export const FOREGROUND_SYNC_AFTER_MS = 15 * 60 * 1000;
 const VERIFIER_BYTES = 48;
@@ -74,6 +75,11 @@ const errorMessage = (error: unknown): string => (error instanceof Error ? error
 
 // ── Sessions ────────────────────────────────────────────────────────────────
 
+const isRenewalDue = (session: TrackerSession): boolean => (session.renewAt ?? 0) <= Date.now();
+
+/** After a failed renewal the current token is used until this time, instead of trying before every request. */
+let nextRenewalAt = 0;
+
 /** One renewal at a time: MyAnimeList issues a new refresh token each time and the old one stops working. */
 let refreshing: Promise<TrackerSession> | undefined;
 
@@ -83,7 +89,7 @@ const refresh = async (refreshToken: string): Promise<TrackerSession> => {
       // A caller that read the session before the previous renewal finished would hold a
       // refresh token MAL has already replaced; the stored session is the renewed one.
       const stored = await getSession();
-      if (stored !== undefined && stored.refreshToken !== refreshToken && stored.expiresAt - Date.now() >= DAY_MS) {
+      if (stored !== undefined && stored.refreshToken !== refreshToken && !isRenewalDue(stored)) {
         return stored;
       }
       const refreshed = await refreshMalSession(MAL_CLIENT_ID, refreshToken);
@@ -96,30 +102,33 @@ const refresh = async (refreshToken: string): Promise<TrackerSession> => {
   return await refreshing;
 };
 
-/** A token that still works. Tokens last about a month and are renewed in their last day. */
+/** A token that still works, renewed long before it expires. */
 const liveSession = async (): Promise<TrackerSession> => {
   const session = await getSession();
   if (session === undefined) {
     throw new AuthError("MyAnimeList");
   }
-  if (session.expiresAt - Date.now() >= DAY_MS) {
+  const now = Date.now();
+  const expired = session.expiresAt <= now;
+  if (session.refreshToken === undefined) {
+    if (expired) {
+      throw new AuthError("MyAnimeList");
+    }
     return session;
   }
-  if (session.refreshToken !== undefined) {
-    try {
-      return await refresh(session.refreshToken);
-    } catch (error) {
-      // Renewal starts a day early: when it fails (no network), the current token still works.
-      if (error instanceof AuthError || session.expiresAt <= Date.now()) {
-        throw error;
-      }
-      return session;
+  if (!expired && (!isRenewalDue(session) || now < nextRenewalAt)) {
+    return session;
+  }
+  try {
+    return await refresh(session.refreshToken);
+  } catch (error) {
+    if (expired) {
+      throw error;
     }
+    // The current token still works, or MyAnimeList refuses it when it is used.
+    nextRenewalAt = now + RENEWAL_RETRY_MS;
+    return session;
   }
-  if (session.expiresAt <= Date.now()) {
-    throw new AuthError("MyAnimeList");
-  }
-  return session;
 };
 
 const signedInAccount = async (): Promise<TrackerAccount> => {

@@ -268,13 +268,15 @@ const SyncStatus = () => {
             </AppText>
           )}
         </View>
-        <Button
-          busy={syncing}
-          label="Sync now"
-          onPress={() => {
-            void syncNow();
-          }}
-        />
+        {needsSignIn ? null : (
+          <Button
+            busy={syncing}
+            label="Sync now"
+            onPress={() => {
+              void syncNow();
+            }}
+          />
+        )}
       </View>
     </>
   );

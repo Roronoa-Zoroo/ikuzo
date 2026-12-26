@@ -28,6 +28,8 @@ export interface TrackerSession {
   accessToken: string;
   /** Epoch milliseconds */
   expiresAt: number;
+  /** When to renew it (epoch milliseconds). Missing in sessions saved up to v0.1.100: renew those at once. */
+  renewAt?: number;
   refreshToken?: string;
 }
 

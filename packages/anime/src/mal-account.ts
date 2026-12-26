@@ -10,6 +10,11 @@ const TOKEN_URL = "https://myanimelist.net/v1/oauth2/token";
 const REQUEST_INTERVAL_MS = 400;
 const PAGE_SIZE = 1000;
 const MS_PER_SECOND = 1000;
+/**
+ * The refresh token expires together with the access token (after about a month), so a sign-in is
+ * renewed early: after this share of its life. Whoever opens the app every three weeks stays signed in.
+ */
+const RENEW_AFTER_SHARE = 0.25;
 const SECONDS_PER_MINUTE = 60;
 const HTTP_NOT_FOUND = 404;
 const HTTP_UNAUTHORIZED = 401;
@@ -184,10 +189,12 @@ const requestToken = async (body: Record<string, string>, now: number): Promise<
     method: "POST",
   });
   const token = await readJson<TokenResponse>(response);
+  const lifeMs = token.expires_in * MS_PER_SECOND;
   return {
     accessToken: token.access_token,
-    expiresAt: now + token.expires_in * MS_PER_SECOND,
+    expiresAt: now + lifeMs,
     refreshToken: token.refresh_token,
+    renewAt: now + lifeMs * RENEW_AFTER_SHARE,
   };
 };
 
