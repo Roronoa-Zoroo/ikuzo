@@ -172,12 +172,11 @@ const askDisconnect = () => {
   ]);
 };
 
-const Account = () => {
-  const profile = useAccount((state) => state.profile);
-  const needsSignIn = useAccount((state) => state.needsSignIn);
+/** Signs in to MyAnimeList and tells how it went. */
+export const useSignIn = () => {
   const [busy, setBusy] = useState(false);
 
-  const onConnect = async () => {
+  const signIn = async () => {
     setBusy(true);
     try {
       const result = await connect();
@@ -191,13 +190,20 @@ const Account = () => {
     }
     setBusy(false);
   };
+  return { busy, signIn };
+};
+
+const Account = () => {
+  const profile = useAccount((state) => state.profile);
+  const needsSignIn = useAccount((state) => state.needsSignIn);
+  const { busy, signIn } = useSignIn();
 
   const connectButton = (label: string) => (
     <Button
       busy={busy}
       label={label}
       onPress={() => {
-        void onConnect();
+        void signIn();
       }}
       tone="primary"
     />

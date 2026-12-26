@@ -1,3 +1,4 @@
+import { AuthError } from "@ikuzo/anime/auth-error";
 import type { Source } from "@ikuzo/anime/types";
 import { router } from "expo-router";
 import { useMemo, useState } from "react";
@@ -9,6 +10,7 @@ import { OptionsSheet } from "@/components/options-sheet";
 import { PagerTabs } from "@/components/pager-tabs";
 import { RowList } from "@/components/row-list";
 import { useSideMenu } from "@/components/side-menu";
+import { SignedOutNotice } from "@/components/signed-out-notice";
 import { EmptyState } from "@/components/states";
 import { AppText } from "@/components/text";
 import { showToast } from "@/components/toast";
@@ -28,7 +30,7 @@ import {
   WATCH_STATUSES,
 } from "@/lib/store";
 import type { LibraryEntry, WatchStatus } from "@/lib/store";
-import { pullQuietly } from "@/lib/sync";
+import { pull } from "@/lib/sync";
 import { colors, spacing } from "@/lib/theme";
 
 /** Most shows refreshed per pull-to-refresh. */
@@ -60,8 +62,14 @@ const refreshLibrary = async (): Promise<void> => {
   library.refreshSnapshots(shows);
   // The same pages are what opening these shows needs: keep them so they open complete at once.
   saveAnimePages(shows);
-  // Pull changes made on AniList / MyAnimeList; failures show up in Settings.
-  await pullQuietly();
+  try {
+    await pull();
+  } catch (error) {
+    // An expired sign-in has its own notice, which stays until the user signs in again.
+    if (!(error instanceof AuthError)) {
+      showToast("Could not sync with MyAnimeList. Try again later.");
+    }
+  }
 };
 
 const useRefreshLibrary = () => {
@@ -72,7 +80,7 @@ const useRefreshLibrary = () => {
     }
     setRefreshing(true);
     try {
-      // Failed shows are skipped and sync errors land in Settings.
+      // Shows that fail are skipped.
       await refreshLibrary();
     } catch {
       showToast("Your list could not be refreshed. Try again.");
@@ -196,6 +204,7 @@ const HomeScreen = () => {
         right={refreshing ? <ActivityIndicator color={colors.accent} /> : null}
         title="Home"
       />
+      <SignedOutNotice />
       <PagerTabs
         drawAll
         onChange={setTab}

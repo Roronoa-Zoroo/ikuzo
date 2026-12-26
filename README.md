@@ -34,7 +34,7 @@ In **Settings → Account** you can connect your MyAnimeList account. It then ow
 - **Your phone already has a list?** You choose: upload the shows your account does not have, or use the account's list.
 - **Your changes go out automatically:** +1, status, score and deletions are sent within a couple of seconds.
 - **Offline:** changes wait in a queue and are sent when the connection is back, the app is opened again or you pull to refresh.
-- **Expired sign-in:** Ikuzo renews the sign-in while you use it. MyAnimeList ends it when the app stays closed for about a month; changes then stay queued until you tap **Reconnect**. Nothing is lost.
+- **Expired sign-in:** Ikuzo renews the sign-in while you use it. MyAnimeList ends it when the app stays closed for about a month; changes then stay queued until you tap **Reconnect** on Home or in Settings. Nothing is lost.
 - **Shows MyAnimeList does not have yet** (often just announced) stay on your phone, and are added to your account once it has them.
 - **Changes made on the website** come in when the app starts, when you return to it after a while, or when you pull to refresh Home. That includes removals; if a sync would remove many shows at once, Ikuzo asks first.
 
